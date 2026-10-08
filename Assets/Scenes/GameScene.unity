@@ -1049,7 +1049,7 @@ PrefabInstance:
     m_Modifications:
     - target: {fileID: 1228364652522703564, guid: 5b8dbc48e90b98941b13a13b3ee5c30f, type: 3}
       propertyPath: m_Name
-      value: Canvas
+      value: GameUI
       objectReference: {fileID: 0}
     - target: {fileID: 2966133503781564508, guid: 5b8dbc48e90b98941b13a13b3ee5c30f, type: 3}
       propertyPath: m_Pivot.x

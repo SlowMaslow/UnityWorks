@@ -1,0 +1,133 @@
+#if UNITY_EDITOR
+using System;
+using System.Linq;
+using UnityEngine;
+using UnityEngine.UI;
+
+public sealed class DevBotPanel : MonoBehaviour
+{
+    public enum Command { Run, Compare, Batch, Stop, Reports }
+    [Serializable] public sealed class LevelEntry
+    {
+        public int number, keys;
+        public string label, note;
+    }
+    public sealed class Request
+    {
+        public Command command;
+        public int level;
+        public bool keys, fast;
+    }
+    public static event Action<Request> Requested;
+    public static event Action<int, bool, bool, bool> SettingsChanged;
+    public static Func<string> Status;
+    public static Func<bool> Busy;
+
+    [SerializeField] private GameObject panel;
+    [SerializeField] private Button openButton, closeButton, runButton, compareButton, batchButton, stopButton, reportsButton;
+    [SerializeField] private Dropdown levelDropdown, modeDropdown;
+    [SerializeField] private Toggle fastToggle;
+    [SerializeField] private Text noteText, statusText;
+    private LevelEntry[] levels = Array.Empty<LevelEntry>();
+    private ExistingLevelBot bot;
+    private float refreshAt;
+    private bool initialized;
+    private static DevBotPanel instance;
+    private void OnEnable() { if (Application.isPlaying) instance = this; }
+    private void OnDestroy() { if (instance == this) instance = null; }
+    public static bool BlocksPointer(Vector2 point)
+    {
+        var system = UnityEngine.EventSystems.EventSystem.current;
+        if (instance == null || system == null) return false;
+        var hits = new System.Collections.Generic.List<UnityEngine.EventSystems.RaycastResult>();
+        instance.GetComponent<GraphicRaycaster>().Raycast(new UnityEngine.EventSystems.PointerEventData(system) { position = point }, hits);
+        return hits.Count > 0;
+    }
+
+    public void Initialize(LevelEntry[] entries, int selectedLevel, bool collectKeys, bool fast, bool expanded)
+    {
+        levels = entries;
+        levelDropdown.ClearOptions();
+        levelDropdown.AddOptions(entries.Select(e => e.label).ToList());
+        levelDropdown.SetValueWithoutNotify(Mathf.Max(0, Array.FindIndex(entries, e => e.number == selectedLevel)));
+        modeDropdown.SetValueWithoutNotify(collectKeys ? 1 : 0);
+        fastToggle.SetIsOnWithoutNotify(fast);
+        panel.SetActive(expanded);
+        openButton.gameObject.SetActive(!expanded);
+        if (!initialized)
+        {
+            openButton.onClick.AddListener(() => Expand(true));
+            closeButton.onClick.AddListener(() => Expand(false));
+            runButton.onClick.AddListener(() => Send(Command.Run));
+            compareButton.onClick.AddListener(() => Send(Command.Compare));
+            batchButton.onClick.AddListener(() => Send(Command.Batch));
+            stopButton.onClick.AddListener(() => Send(Command.Stop));
+            reportsButton.onClick.AddListener(() => Send(Command.Reports));
+            levelDropdown.onValueChanged.AddListener(_ => SaveSettings());
+            modeDropdown.onValueChanged.AddListener(_ => SaveSettings());
+            fastToggle.onValueChanged.AddListener(_ => SaveSettings());
+            initialized = true;
+        }
+        Refresh();
+    }
+
+    private void Update()
+    {
+        if (Input.GetKeyDown(KeyCode.F8)) Expand(!panel.activeSelf);
+        if (Time.unscaledTime < refreshAt) return;
+        refreshAt = Time.unscaledTime + .25f;
+        Refresh();
+    }
+
+    private void Refresh()
+    {
+        if (!initialized || levels.Length == 0) return;
+        if (bot == null) bot = FindFirstObjectByType<ExistingLevelBot>();
+        bool busy = Busy?.Invoke() ?? bot != null;
+        var entry = levels[levelDropdown.value];
+        runButton.interactable = batchButton.interactable = !busy;
+        compareButton.interactable = !busy && entry.keys == 3;
+        stopButton.interactable = busy;
+        levelDropdown.interactable = modeDropdown.interactable = fastToggle.interactable = !busy;
+        noteText.text = entry.note;
+        if (entry.keys != 3) noteText.text += "\nСравнение порядков доступно для 3 ключей.";
+        string context = Status?.Invoke() ?? "Выберите уровень и режим теста.";
+        if (bot != null)
+            context = $"Уровень {bot.levelNumber:00} · {bot.ElapsedSeconds:F1} с · ключи {bot.CollectedKeys}/{bot.TotalKeys}\n" +
+                $"{PhaseLabel(bot.phase)} · захваты {bot.successfulGrips}\n" + context;
+        statusText.text = context;
+    }
+
+    private static string PhaseLabel(string phase)
+    {
+        switch (phase)
+        {
+            case "prepare": return "Подготовка маршрута";
+            case "start": return "Стартовый захват";
+            case "plan": case "next": return "Поиск следующей опоры";
+            case "touch": return "Сбор ключа";
+            case "finish": return "Финишный отсчёт";
+            default: return "Движение";
+        }
+    }
+
+    private void Expand(bool value)
+    {
+        panel.SetActive(value);
+        openButton.gameObject.SetActive(!value);
+        SaveSettings();
+    }
+    private void SaveSettings()
+    {
+        if (levels.Length > 0)
+            SettingsChanged?.Invoke(levels[levelDropdown.value].number, modeDropdown.value == 1, fastToggle.isOn, panel.activeSelf);
+        Refresh();
+    }
+    private void Send(Command command)
+    {
+        if (levels.Length == 0) return;
+        Requested?.Invoke(new Request { command = command, level = levels[levelDropdown.value].number,
+            keys = modeDropdown.value == 1, fast = fastToggle.isOn });
+    }
+}
+#endif

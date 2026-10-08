@@ -41,6 +41,9 @@ public sealed partial class ExistingLevelBot : MonoBehaviour
     private List<Vector3> dragPath;
     private int dragIndex;
     private bool finished;
+    public float ElapsedSeconds => phase == "prepare" ? 0 : Time.time - started;
+    public int CollectedKeys => keys != null ? keys.Count(k => k.IsCollected) : 0;
+    public int TotalKeys => keys != null ? keys.Length : 0;
     private readonly List<GripRecord> trace = new List<GripRecord>();
     private readonly HashSet<string> rejectedEdges = new HashSet<string>();
     private readonly Dictionary<string, bool> edgeClearance = new Dictionary<string, bool>();

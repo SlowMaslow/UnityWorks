@@ -11,6 +11,14 @@ public static class ExistingLevelRouteStudy
     private const string StateKey = "ClimbUp.RouteStudy";
     private const string PolicyVersion = "alternating-key-touch-1";
     private static double resumeAfter;
+    public static Study Current
+    {
+        get
+        {
+            string value = SessionState.GetString(StateKey, "");
+            return string.IsNullOrEmpty(value) ? null : JsonUtility.FromJson<Study>(value);
+        }
+    }
 
     [Serializable] public sealed class Study
     {
@@ -118,7 +126,7 @@ public static class ExistingLevelRouteStudy
     }
 
     private static void SaveState(Study study) => SessionState.SetString(StateKey, JsonUtility.ToJson(study));
-    private static string SummaryPath(int level) => $"{ExistingLevelPlaytest.ReportDirectory}/Level_{level:00}_route_study.json";
+    public static string SummaryPath(int level) => $"{ExistingLevelPlaytest.ReportDirectory}/Level_{level:00}_route_study.json";
     private static string Fingerprint(int level) => PolicyVersion + ":" +
         AssetDatabase.GetAssetDependencyHash($"Assets/Resources/Levels/Level_{level:00}.prefab") + ":" +
         AssetDatabase.GetAssetDependencyHash("Assets/Prefabs/Player.prefab");

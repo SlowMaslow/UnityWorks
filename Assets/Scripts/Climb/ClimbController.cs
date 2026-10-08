@@ -448,6 +448,9 @@ public partial class ClimbController : MonoBehaviour
 
         if (Input.GetMouseButtonDown(0))
         {
+#if UNITY_EDITOR
+            if (DevBotPanel.BlocksPointer(Input.mousePosition)) return;
+#endif
             Vector3 mw = ScreenToWorld(Input.mousePosition);
             float best = 0.7f; int candidate = -1;
             for (int i = 0; i < 2; i++)
