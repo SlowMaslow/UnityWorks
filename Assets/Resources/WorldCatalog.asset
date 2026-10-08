@@ -20,6 +20,6 @@ MonoBehaviour:
     tileSet: {fileID: 11400000, guid: 6e9704e71f7339f489df044a6e02ad7c, type: 2}
   - title: "\u041F\u0423\u0421\u0422\u042B\u041D\u041D\u042B\u0415 \u0420\u0423\u0418\u041D\u042B"
     firstLevel: 13
-    levelCount: 1
+    levelCount: 2
     previewUnlocked: 1
     tileSet: {fileID: 11400000, guid: 192d1e81157a7e84faf0763c7f82bbc8, type: 2}

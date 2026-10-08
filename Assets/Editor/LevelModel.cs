@@ -69,7 +69,7 @@ public class LevelSpec
     /// </summary>
     public LevelSpec WithoutGroup(int gi)
     {
-        var copy = new LevelSpec { cell = cell, spawn = spawn, finish = finish };
+        var copy = new LevelSpec { cell = cell, hasSpawn = hasSpawn, spawn = spawn, finish = finish };
         copy.artifacts.AddRange(artifacts);
         copy.checkpoints.AddRange(checkpoints);
         copy.coins.AddRange(coins);
@@ -86,7 +86,7 @@ public class LevelSpec
         {
             if (i == gi) continue;
             var src = groups[i];
-            var g = new LevelGroup { id = src.id, inverted = src.inverted, window = src.window };
+            var g = new LevelGroup { id = src.id, inverted = src.inverted, window = src.window, returnValve = src.returnValve };
             g.tiles.AddRange(src.tiles);
             foreach (var b in src.buttons)
                 g.buttons.Add(new LevelButton
@@ -227,7 +227,14 @@ public class LevelModel
         ix = _maskOf.Count; _maskOf.Add(mask); _maskIx[mask] = ix; return ix;
     }
 
-    private readonly Dictionary<long, int> _stateIx = new Dictionary<long, int>();
+    private struct StateKey : System.IEquatable<StateKey>
+    {
+        public int mask, keys, cell;
+        public bool Equals(StateKey other) => mask == other.mask && keys == other.keys && cell == other.cell;
+        public override bool Equals(object other) => other is StateKey && Equals((StateKey)other);
+        public override int GetHashCode() { unchecked { return ((mask * 397) ^ keys) * 397 ^ cell; } }
+    }
+    private readonly Dictionary<StateKey, int> _stateIx = new Dictionary<StateKey, int>();
     private List<int> _stMask = new List<int>();     // номер интернированной маски
     private List<int> _stKeys = new List<int>();
     private List<int> _stCell = new List<int>();
@@ -306,7 +313,7 @@ public class LevelModel
     {
         int mi;
         if (!_maskIx.TryGetValue(mask, out mi)) return -1;
-        long key = ((long)mi << 26) | ((long)keys << 20) | (uint)cell;
+        var key = new StateKey { mask = mi, keys = keys, cell = cell };
         int ix;
         return _stateIx.TryGetValue(key, out ix) ? ix : -1;
     }
@@ -329,7 +336,7 @@ public class LevelModel
     /// <summary>Номер состояния (маска, ключи, клетка); заводится при первом появлении.</summary>
     private int StateIndex(long mask, int keys, int cell)
     {
-        long key = ((long)MaskIndex(mask) << 26) | ((long)keys << 20) | (uint)cell;
+        var key = new StateKey { mask = MaskIndex(mask), keys = keys, cell = cell };
         int ix;
         if (_stateIx.TryGetValue(key, out ix)) return ix;
         if (_stMask.Count >= MaxStates) { Overflowed = true; return -1; }
@@ -354,6 +361,7 @@ public class LevelModel
     public List<int> Depth = new List<int>();   // 0 = шаг, 1 = нажатие, 2 = окно истекло
     public Vector2Int SpawnCell;        // опора под спавном (уже разрешённая)
     public bool TooManyGroups;
+    public bool TooManyKeys;
 
     private readonly Dictionary<long, HashSet<Vector2Int>> _solidCache = new Dictionary<long, HashSet<Vector2Int>>();
     private readonly Dictionary<Vector2Int, int> _cellIdx = new Dictionary<Vector2Int, int>();
@@ -767,9 +775,9 @@ public class LevelModel
     /// От маски убранных групп зависят только кнопки (какие можно нажать и какие мешают пэду) и
     /// сам обход; вся тяжёлая подготовка от неё не зависит и переживает смену маски.
     /// </summary>
-    public void Rerun(int ignoreGroups)
+    public void Rerun(long ignoreGroups)
     {
-        if (!_prepared || TooManyGroups || N == 0) { IgnoreGroups = ignoreGroups; Search(); return; }
+        if (!_prepared || TooManyGroups || TooManyKeys || N == 0) { IgnoreGroups = ignoreGroups; Search(); return; }
         IgnoreGroups = ignoreGroups;
         RebuildButtonBits();
         // Состояния заводятся по мере обхода и переиспользуются между прогонами: чистим ровно то,
@@ -794,9 +802,8 @@ public class LevelModel
         // ⚠️ 63 — это предел long, на котором держится маска. Дальше понадобится битовый набор.
         if (G > 63) { TooManyGroups = true; return; }
         MASKS = G >= 31 ? int.MaxValue : 1 << G;
-        // ⚠️ Ключей в оси ровно столько, сколько артефактов, но не больше шести: 2^K множится на всё
-        // остальное, а уровней с семью артефактами у нас нет (прогрессия требует трёх).
-        K = Mathf.Min(Spec.artifacts.Count, 6);
+        K = Spec.artifacts.Count;
+        if (K > 30) { TooManyKeys = true; return; }
         MASKS_ALL = 0;   // осталось только для совместимости отчётов
 
         BuildBitGrid();                         // адресация клетки индексом вместо хеша
@@ -1127,7 +1134,7 @@ public class LevelModel
         {
             if (!Seen[st]) continue;
             long m = GroupMask(st);
-            for (int g = 0; g < G; g++) if ((m & (1 << g)) != 0) activated[g] = true;
+            for (int g = 0; g < G; g++) if ((m & (1L << g)) != 0) activated[g] = true;
         }
         for (int g = 0; g < G; g++) if (!activated[g]) dead.Add(Spec.groups[g].id.ToUpperInvariant());
         return dead;

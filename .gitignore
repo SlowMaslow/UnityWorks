@@ -83,3 +83,7 @@ crashlytics-build.properties
 /.claude/settings.local.json
 *.blend1
 *.blend2
+
+# Disposable fixture for the isolated generator playtest.
+/Assets/Editor/ReadyGeneratorPlaytest.unity
+/Assets/Editor/ReadyGeneratorPlaytest.unity.meta

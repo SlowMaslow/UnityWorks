@@ -69,7 +69,7 @@ public static class LevelSpecIO
 
     [System.Serializable] private class GroupDto
     {
-        public string id; public bool inverted; public float window;
+        public string id; public bool inverted; public float window; public bool returnValve;
         public List<Vector2Int> tiles = new List<Vector2Int>();
         public List<ButtonDto> buttons = new List<ButtonDto>();
     }
@@ -92,7 +92,7 @@ public static class LevelSpecIO
         d.spikes.AddRange(s.spikes);
         foreach (var g in s.groups)
         {
-            var gd = new GroupDto { id = g.id, inverted = g.inverted, window = g.window };
+            var gd = new GroupDto { id = g.id, inverted = g.inverted, window = g.window, returnValve = g.returnValve };
             gd.tiles.AddRange(g.tiles);
             foreach (var b in g.buttons)
                 gd.buttons.Add(new ButtonDto
@@ -119,7 +119,7 @@ public static class LevelSpecIO
         if (d.spikes != null) s.spikes.AddRange(d.spikes);
         foreach (var g in d.groups)
         {
-            var gg = new LevelGroup { id = g.id, inverted = g.inverted, window = g.window };
+            var gg = new LevelGroup { id = g.id, inverted = g.inverted, window = g.window, returnValve = g.returnValve };
             gg.tiles.AddRange(g.tiles);
             foreach (var b in g.buttons)
                 gg.buttons.Add(new LevelButton

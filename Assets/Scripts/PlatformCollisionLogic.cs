@@ -27,6 +27,9 @@ public class PlatformCollisionLogic : MonoBehaviour
     [Tooltip("Пересчитывать поверхность каждый кадр — для ДВИЖУЩИХСЯ платформ (напр. анимированная кнопка). Для статичных тайлов false (дешевле).")]
     public bool dynamicSurface = false;
 
+    [Tooltip("Необязательный сплошной коллайдер опоры, если поверхность и корпус находятся в разных ветках объекта.")]
+    public Collider surfaceColliderOverride;
+
     private Collider _triggerCol;
     private Bounds   _bodyBounds;
     private readonly HashSet<Rigidbody> _pads = new HashSet<Rigidbody>();
@@ -37,7 +40,7 @@ public class PlatformCollisionLogic : MonoBehaviour
         _triggerCol.isTrigger = true;   // детект-зона захвата (надёжно для kinematic пэдов)
 
         // Тело платформы = коллайдер родителя (сплошной блок). Запасной вариант — свой коллайдер.
-        BodyCollider = transform.parent != null ? transform.parent.GetComponent<Collider>() : null;
+        BodyCollider = surfaceColliderOverride != null ? surfaceColliderOverride : transform.parent != null ? transform.parent.GetComponent<Collider>() : null;
         if (BodyCollider == null) BodyCollider = _triggerCol;
     }
 

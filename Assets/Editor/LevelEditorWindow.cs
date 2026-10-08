@@ -391,6 +391,8 @@ public partial class LevelEditorWindow : EditorWindow
         GUILayout.Space(4);
         DrawLevelActions();
         GUILayout.Space(4);
+        DrawReadyGenerator();
+        GUILayout.Space(4);
         DrawSchemeImport();
         GUILayout.Space(4);
         DrawLevelConfig();
@@ -1228,7 +1230,7 @@ public partial class LevelEditorWindow : EditorWindow
         if (spec == null) { _routeInfo = "нет спавна или финиша"; return; }
         var model = new LevelModel(spec, RS, RU) { MoveBudget = _moveBudget };
         model.Search();
-        if (model.TooManyGroups)
+        if (model.TooManyGroups || model.TooManyKeys || model.Overflowed)
         { _routeInfo = "слишком много групп (" + spec.groups.Count + ") для точного поиска"; return; }
 
         var allCells = model.Cells; int N = model.N, G = model.G, TOTAL = model.StateCount;
@@ -1384,7 +1386,7 @@ public partial class LevelEditorWindow : EditorWindow
         }
 
         var optional = new System.Collections.Generic.List<string>();
-        for (int g = 0; g < G; g++) if ((finalMask & (1 << g)) == 0) optional.Add(gids[g]);
+        for (int g = 0; g < G; g++) if ((finalMask & (1L << g)) == 0) optional.Add(gids[g]);
         _routeInfo = "финиш " + (goal >= 0 ? "ok" : "НЕ достигнут")
             + ", ключей " + keysOk + "/" + keysTotal
             + ", шагов " + Mathf.Max(0, _routePath.Count - 1)
@@ -4220,7 +4222,7 @@ public partial class LevelEditorWindow : EditorWindow
         /// Level_11 — ровно эти выходы). Плюс у игры есть чекпоинты и продолжение, так что застрять
         /// безвозвратно нельзя — можно лишь потерять попытку. Число тупиков остаётся как ПОДСКАЗКА,
         /// куда генератору ставить выход, и как мера того, насколько уровень наказывает за ошибку.
-        public bool Bad => noSpawn || tooManyGroups || !playable || cpOk < cpTotal
+        public bool Bad => noSpawn || noFinish || tooManyGroups || !playable || cpOk < cpTotal
                         || deadGroups.Count > SlackGroups
                         || sealedPocket > SealedPocketLimit;
     }
@@ -4373,7 +4375,7 @@ public partial class LevelEditorWindow : EditorWindow
         int RS = Mathf.RoundToInt(_reachSideCells), RU = Mathf.RoundToInt(_reachUpCells);
         var model = new LevelModel(spec, RS, RU) { MoveBudget = _moveBudget };
         model.Search();
-        if (model.TooManyGroups) { rep.tooManyGroups = true; return rep; }
+        if (model.TooManyGroups || model.TooManyKeys) { rep.tooManyGroups = true; return rep; }
         // ⚠️ Обход упёрся в бюджет состояний — результат НЕПОЛНЫЙ. Молча выдать «чисто» нельзя:
         // это была бы ложь, а не проверка. Помечаем так же, как «слишком много групп».
         if (model.Overflowed) { rep.tooManyGroups = true; return rep; }
@@ -4456,7 +4458,7 @@ public partial class LevelEditorWindow : EditorWindow
             m2.Search();
             for (int gi = 0; gi < spec.groups.Count; gi++)
             {
-                if (gi > 0) m2.Rerun(1 << gi);
+                if (gi > 0) m2.Rerun(1L << gi);
                 if (m2.TooManyGroups || m2.Overflowed || m2.N == 0) continue;
                 var deadWithout = m2.DeadGroups();
                 for (int b = 0; b < GN; b++)
@@ -4788,6 +4790,7 @@ public partial class LevelEditorWindow : EditorWindow
     private void SaveLevel()
     {
         if (_root == null) return;
+        if (!ValidateReadyLevelSave()) return;
         if (!ValidateWorldLevelName()) return;
 
         // Если загружали — сохраняем по тому же пути; иначе по _levelName

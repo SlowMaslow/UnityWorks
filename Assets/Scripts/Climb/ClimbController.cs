@@ -17,7 +17,7 @@ using UnityEngine;
 ///
 /// Разрыв (обе руки растянуты на максимум при активном тащении) → GameState.Fail.
 /// </summary>
-public class ClimbController : MonoBehaviour
+public partial class ClimbController : MonoBehaviour
 {
     private enum PadState { Dragging, Gripped, Dangling }
 
@@ -439,6 +439,9 @@ public class ClimbController : MonoBehaviour
 
     private void Update()
     {
+#if UNITY_EDITOR
+        if (EditorTestInput) return;
+#endif
         if (broken) return;
         if (GameManager.Instance != null && GameManager.Instance.State != GameState.Playing) return;
         if (ClimbUp.Tutorial.TutorialInputGate.GameInputBlocked) return;
@@ -603,6 +606,9 @@ public class ClimbController : MonoBehaviour
         {
             Vector3 sh     = ShoulderFor(draggingPad);
             Vector3 target = ScreenToWorld(Input.mousePosition);
+#if UNITY_EDITOR
+            if (EditorTestInput) target = EditorTestTarget;
+#endif
             target.z = 0f;
 
             Vector3 fromShoulder = target - sh;
