@@ -4,6 +4,7 @@
 public struct LevelResult
 {
     public int   levelIndex;
+    public bool collectionExcluded;
     public int   stars;          // РЕКОРД: кол-во когда-либо выполненных задач (финалка не регрессирует)
     public int   starsThisRun;   // звёзды, заработанные именно в этом заходе
     public int   taskMask;       // рекордная маска выполненных задач (бит = (int)LevelConfig.StarTaskType)

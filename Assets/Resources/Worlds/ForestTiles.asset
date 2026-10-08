@@ -1,0 +1,45 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 03c31e1414549d4468c6f19a5a6edab4, type: 3}
+  m_Name: ForestTiles
+  m_EditorClassIdentifier: 
+  tiles:
+  - {fileID: 21300000, guid: bd3db93fd4df66d41b2584eeb80b027d, type: 3}
+  - {fileID: 21300000, guid: 07ec31dd8c43d514aa5460b4c8856229, type: 3}
+  - {fileID: 21300000, guid: 63763205ffeef4a4da2d7cb2c912e30f, type: 3}
+  - {fileID: 21300000, guid: fc03d2bd68cbd55438f68f5bcae5985b, type: 3}
+  - {fileID: 21300000, guid: c683ed0fd9d4015428960613af1e53aa, type: 3}
+  - {fileID: 21300000, guid: 17f014f77c1f0304c8e8fd8abbb5c42b, type: 3}
+  - {fileID: 21300000, guid: 9236bac2c28176d4e8ebb48c4d973f2c, type: 3}
+  - {fileID: 21300000, guid: 8c4466e0f05c67544a380921583408b4, type: 3}
+  - {fileID: 21300000, guid: 06fd35cac0c27ed4e80aadb8b8fe8661, type: 3}
+  - {fileID: 21300000, guid: 9270f10902cef5b458b6f1f3ed26153e, type: 3}
+  - {fileID: 21300000, guid: 0527874f4dc436745b6338f346a8a60d, type: 3}
+  - {fileID: 21300000, guid: 99c045d327f08624d92e192f17ae5a15, type: 3}
+  autoTiles:
+  - {fileID: 21300000, guid: bd3db93fd4df66d41b2584eeb80b027d, type: 3}
+  - {fileID: 21300000, guid: 07ec31dd8c43d514aa5460b4c8856229, type: 3}
+  - {fileID: 21300000, guid: 63763205ffeef4a4da2d7cb2c912e30f, type: 3}
+  - {fileID: 21300000, guid: fc03d2bd68cbd55438f68f5bcae5985b, type: 3}
+  - {fileID: 21300000, guid: c683ed0fd9d4015428960613af1e53aa, type: 3}
+  - {fileID: 21300000, guid: 17f014f77c1f0304c8e8fd8abbb5c42b, type: 3}
+  - {fileID: 21300000, guid: 9236bac2c28176d4e8ebb48c4d973f2c, type: 3}
+  - {fileID: 21300000, guid: 8c4466e0f05c67544a380921583408b4, type: 3}
+  - {fileID: 21300000, guid: 06fd35cac0c27ed4e80aadb8b8fe8661, type: 3}
+  - {fileID: 21300000, guid: 9270f10902cef5b458b6f1f3ed26153e, type: 3}
+  - {fileID: 21300000, guid: 0527874f4dc436745b6338f346a8a60d, type: 3}
+  - {fileID: 21300000, guid: 99c045d327f08624d92e192f17ae5a15, type: 3}
+  backdropPrefab: {fileID: 0}
+  backdropScale: {x: 3, y: 3, z: 3}
+  cellSize: 0.5
+  excludeFromCollection: 0
+  squareGroundSprites: 0

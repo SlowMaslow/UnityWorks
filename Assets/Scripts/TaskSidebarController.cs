@@ -8,43 +8,13 @@ using System.Collections.Generic;
 /// Внутриигровой сайдбар прогресса задач (слева, сворачиваемый, анимированный).
 /// На старте уровня выезжает, через 3 сек авто-сворачивается; таб « / » разворачивает/сворачивает.
 /// Показывает живой прогресс: ключи X/N, время ≤ порога, дойти до финиша.
-/// Само-спавнится в GameScene (buildIndex 1) через sceneLoaded — вручную настраивать сцену НЕ нужно.
-/// ⚠️ UI построен КОДОМ (черновой) — визуал дизайним позже, см. память ui-tech-debt-prefabs.
+/// Разметка задаётся в GameUI; строки задач создаются из префаба TaskRow.
 /// </summary>
 public class TaskSidebarController : MonoBehaviour
 {
-    // ─── Само-спавн в GameScene ──────────────────────────────────────────────
-    [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.BeforeSceneLoad)]
-    private static void Bootstrap()
-    {
-        SceneManager.sceneLoaded -= OnSceneLoaded;
-        SceneManager.sceneLoaded += OnSceneLoaded;
-    }
-
-    private static void OnSceneLoaded(Scene scene, LoadSceneMode mode)
-    {
-        if (scene.buildIndex != 1) return;                                   // только GameScene
-        if (FindFirstObjectByType<TaskSidebarController>() != null) return;  // уже есть
-
-        // ВАЖНО: берём ОСНОВНОЙ HUD-канвас, НЕ FadeCanvas (order=9999, без GraphicRaycaster).
-        // Иначе сайдбар (а) рисуется поверх затемнения экрана и (б) таб не кликается.
-        Canvas target = null;
-        foreach (var c in FindObjectsByType<Canvas>(FindObjectsSortMode.None))
-        {
-            var root = c.rootCanvas;
-            if (root == null || root.name == "FadeCanvas") continue;
-            if (target == null || root.sortingOrder < target.sortingOrder) target = root;
-        }
-        if (target == null) return;
-
-        var go = new GameObject("TaskSidebar", typeof(RectTransform));
-        go.transform.SetParent(target.transform, false);
-        var rt = go.GetComponent<RectTransform>();
-        rt.anchorMin = Vector2.zero; rt.anchorMax = Vector2.one;
-        rt.offsetMin = Vector2.zero; rt.offsetMax = Vector2.zero;
-        go.AddComponent<TaskSidebarController>();
-    }
-
+    [SerializeField] private Button toggleButton;
+    [SerializeField] private Transform rowContainer;
+    [SerializeField] private Text rowTemplate;
     // ─── Стиль (черновой) ────────────────────────────────────────────────────
     private static Font UIFont => Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
     private static readonly Color ColPanel   = new Color(0.10f, 0.07f, 0.05f, 0.85f);
@@ -60,8 +30,8 @@ public class TaskSidebarController : MonoBehaviour
     private const float AutoCollapseDelay = 3f;
     private const float IntroDelay        = 0.2f; // короткая пауза перед выездом (после старта уровня)
 
-    private RectTransform _panelRT;
-    private Text          _tabLabel;
+    [SerializeField] private RectTransform _panelRT;
+    [SerializeField] private Text _tabLabel;
     private bool          _expanded     = false;
     private bool          _rowsBuilt    = false;
     private bool          _introStarted = false;
@@ -87,39 +57,11 @@ public class TaskSidebarController : MonoBehaviour
     // ─── Chrome (панель + таб) ───────────────────────────────────────────────
     private void BuildChrome()
     {
-        _collapsedX = -PanelW;
-
-        var panelGO = new GameObject("Panel", typeof(RectTransform));
-        panelGO.transform.SetParent(transform, false);
-        _panelRT = panelGO.GetComponent<RectTransform>();
-        _panelRT.anchorMin = _panelRT.anchorMax = new Vector2(0f, 0.5f);
-        _panelRT.pivot     = new Vector2(0f, 0.5f);
-        _panelRT.sizeDelta = new Vector2(PanelW, PanelH);
-        _panelRT.anchoredPosition = new Vector2(_collapsedX, PanelY); // старт свёрнут (виден только таб)
-        var bg = panelGO.AddComponent<Image>();
-        bg.color = ColPanel;
-        bg.raycastTarget = false; // не перехватывать драг пэдов
-
-        MakeText(_panelRT, "Header", "ЗАДАЧИ", new Vector2(0.5f, 1f),
-            new Vector2(PanelW - 16, 30), new Vector2(0f, -6f), 20, FontStyle.Bold, ColNeutral, TextAnchor.MiddleCenter);
-
-        // Таб-кнопка сворачивания — на правом краю панели (единственный кликабельный элемент)
-        var tabGO = new GameObject("Tab", typeof(RectTransform));
-        tabGO.transform.SetParent(_panelRT, false);
-        var tabRT = tabGO.GetComponent<RectTransform>();
-        tabRT.anchorMin = tabRT.anchorMax = new Vector2(1f, 0.5f);
-        tabRT.pivot     = new Vector2(0f, 0.5f);
-        tabRT.sizeDelta = new Vector2(28f, 64f);
-        tabRT.anchoredPosition = Vector2.zero;
-        var tabImg = tabGO.AddComponent<Image>();
-        tabImg.color = ColTab;
-        var tabBtn = tabGO.AddComponent<Button>();
-        tabBtn.targetGraphic = tabImg;
-        tabBtn.onClick.AddListener(Toggle);
-        _tabLabel = MakeText(tabRT, "TabLabel", "»", new Vector2(0.5f, 0.5f),
-            new Vector2(28, 40), Vector2.zero, 22, FontStyle.Bold, ColNeutral, TextAnchor.MiddleCenter);
+        _collapsedX=-_panelRT.rect.width;
+        toggleButton.onClick.AddListener(Toggle);
+        SetX(_collapsedX);
+        UpdateTab();
     }
-
     // ─── Rows (задачи из LevelConfig) ────────────────────────────────────────
     private void BuildRows(LevelManager lm)
     {
@@ -129,14 +71,14 @@ public class TaskSidebarController : MonoBehaviour
         if (cfg != null && cfg.TaskCount > 0) foreach (var t in cfg.Tasks) tasks.Add(t);
         else tasks.Add(new LevelConfig.StarTask { type = LevelConfig.StarTaskType.Complete });
 
-        float y = -44f;
+
         foreach (var task in tasks)
         {
-            var row = MakeText(_panelRT, "Row", "", new Vector2(0f, 1f),
-                new Vector2(PanelW - 24f, 30f), new Vector2(14f, y), 20, FontStyle.Normal, ColNeutral, TextAnchor.MiddleLeft);
+            var row=Instantiate(rowTemplate,rowContainer);
+            row.gameObject.SetActive(true);
             var captured = task;
             _updaters.Add(() => UpdateRow(row, captured, lm));
-            y -= 38f;
+
         }
 
         // Интро: выехать → подержать 3с → свернуться (один раз)
@@ -263,24 +205,4 @@ public class TaskSidebarController : MonoBehaviour
         return $"{m:00}:{sec:00}";
     }
 
-    // ─── Helper ──────────────────────────────────────────────────────────────
-    private Text MakeText(Transform parent, string name, string content, Vector2 anchor, Vector2 size,
-        Vector2 offset, int fontSize, FontStyle style, Color color, TextAnchor align)
-    {
-        var go = new GameObject(name, typeof(RectTransform));
-        go.transform.SetParent(parent, false);
-        var rt = go.GetComponent<RectTransform>();
-        rt.anchorMin = rt.anchorMax = rt.pivot = anchor;
-        rt.sizeDelta = size;
-        rt.anchoredPosition = offset;
-        var t = go.AddComponent<Text>();
-        t.text          = content;
-        t.font          = UIFont;
-        t.fontSize      = fontSize;
-        t.fontStyle     = style;
-        t.alignment     = align;
-        t.color         = color;
-        t.raycastTarget = false;
-        return t;
-    }
 }

@@ -74,43 +74,20 @@ public static class WardrobeShopValidation
     [MenuItem("ClimbUp/Skins/Render Wardrobe Shop")]
     public static void RenderShop()
     {
-        var original=Resources.FindObjectsOfTypeAll<SkinShopController>().First(c=>c.gameObject.scene.IsValid());
-        var source=new SerializedObject(original);
-        var panelSource=(GameObject)source.FindProperty("panelRoot").objectReferenceValue;
-        var preview=new PreviewRenderUtility();
-        var canvasGO=new GameObject("WardrobePreview",typeof(RectTransform),typeof(Canvas),typeof(CanvasScaler),typeof(GraphicRaycaster));
-        try
+        if (!Application.isPlaying)
+            throw new InvalidOperationException("Open Menu or UIReview in Play Mode to capture the prefab UI.");
+        var controller = UnityEngine.Object.FindFirstObjectByType<SkinShopController>();
+        if (controller == null) throw new InvalidOperationException("No wardrobe in the active scene.");
+        controller.Open();
+        Directory.CreateDirectory("Temp/SkinWork/Unity");
+        // ScreenCapture includes overlay canvases, unlike PreviewRenderUtility.
+        EditorApplication.delayCall += () =>
         {
-            preview.AddSingleGO(canvasGO);
-            var canvas=canvasGO.GetComponent<Canvas>();canvas.renderMode=RenderMode.WorldSpace;
-            canvas.worldCamera=preview.camera;canvas.planeDistance=1;
-            ((RectTransform)canvasGO.transform).sizeDelta=new Vector2(924,519);
-            preview.camera.orthographic=true;preview.camera.orthographicSize=259.5f;
-            preview.camera.transform.position=new Vector3(0,0,-10);preview.camera.transform.rotation=Quaternion.identity;
-            preview.camera.nearClipPlane=.01f;preview.camera.farClipPlane=100;
-            var scaler=canvasGO.GetComponent<CanvasScaler>();scaler.uiScaleMode=CanvasScaler.ScaleMode.ScaleWithScreenSize;
-            scaler.referenceResolution=new Vector2(924,519);scaler.matchWidthOrHeight=.5f;
-            var panel=UnityEngine.Object.Instantiate(panelSource,canvasGO.transform);
-            var controller=canvasGO.AddComponent<SkinShopController>();
-            var so=new SerializedObject(controller);
-            so.FindProperty("panelRoot").objectReferenceValue=panel;
-            so.FindProperty("cardContainer").objectReferenceValue=panel.transform.Find("CardContainer");
-            so.FindProperty("cardTemplate").objectReferenceValue=panel.GetComponentInChildren<SkinCardView>(true);
-            so.FindProperty("coinsLabel").objectReferenceValue=panel.transform.Find("Coins").GetComponent<Text>();
-            so.ApplyModifiedPropertiesWithoutUndo();controller.Open();
-            foreach(SkinAccessorySlot slot in Enum.GetValues(typeof(SkinAccessorySlot)))
-            {
-                controller.SelectSlot(slot);
-                preview.BeginStaticPreview(new Rect(0,0,1280,720));
-                Canvas.ForceUpdateCanvases();
-                LayoutRebuilder.ForceRebuildLayoutImmediate((RectTransform)panel.transform);
-                preview.Render();
-                var image=preview.EndStaticPreview();
-                File.WriteAllBytes("Temp/SkinWork/Unity/shop-"+slot+".png",image.EncodeToPNG());
-                UnityEngine.Object.DestroyImmediate(image);
-            }
-        }
-        finally { preview.Cleanup(); }
+            if (!Application.isPlaying || controller == null) return;
+            Canvas.ForceUpdateCanvases();
+            ScreenCapture.CaptureScreenshot("Temp/SkinWork/Unity/shop-current.png");
+            Debug.Log("[Wardrobe] Capturing the current slot to Temp/SkinWork/Unity/shop-current.png");
+        };
     }
     private static void Require(bool condition,string message) { if(!condition) throw new Exception(message); }
 }

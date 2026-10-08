@@ -8,7 +8,7 @@ using System.IO;
 /// Открыть: Tools → Level Editor  (или Ctrl+Shift+E)
 /// Полностью исключён из билдов — папка Assets/Editor.
 /// </summary>
-public class LevelEditorWindow : EditorWindow
+public partial class LevelEditorWindow : EditorWindow
 {
     // ─── Инструменты ──────────────────────────────────────────────────────────
     // Порядок = актуальный флоу: тайлы → мета (артефакты/чекпоинт) → триггер-механика →
@@ -71,7 +71,7 @@ public class LevelEditorWindow : EditorWindow
     private float   _pivotX   = 0f; // default: left
     private float   _pivotY   = 0f; // default: bottom → bottom-left corner
     private float   _platW    = 3f;
-    private string  _levelName;
+    [SerializeField] private string _levelName;
     private Vector2 _scroll;
     /// <summary>Прокрутка ВСЕГО окна. Нужна на маленьком экране: без неё нижние кнопки (в том числе
     /// Import) просто не достать — до них не домотать (поймано игроком).</summary>
@@ -91,10 +91,10 @@ public class LevelEditorWindow : EditorWindow
     // Для загрузки существующих уровней
     private string[] _existingLevels = {};
     private int      _selectedLevel  = 0;
-    private string   _loadedPrefabPath; // путь откуда загрузили (для сохранения)
+    [SerializeField] private string _loadedPrefabPath;
 
     // ─── Scene ────────────────────────────────────────────────────────────────
-    private GameObject _root;          // корень текущего уровня в сцене
+    [SerializeField] private GameObject _root;
     private Vector3    _previewPos;
     private bool       _hovering;
 
@@ -275,7 +275,7 @@ public class LevelEditorWindow : EditorWindow
     private Sprite[]   _tileSprites = {};
     private int        _selTile = 0;
     private Vector2    _tileScroll;
-    private float _tileCell = 0.5f; // шаг сетки тайлов (редактируется в SETTINGS). Текущий тайлсет = шаг 0.5 (при 0.56 были щели)
+    [SerializeField] private float _tileCell = 0.5f;
 
     // ─── Menu ─────────────────────────────────────────────────────────────────
     [MenuItem("Tools/Level Editor %#e")]
@@ -292,7 +292,12 @@ public class LevelEditorWindow : EditorWindow
         UnityEditor.SceneManagement.PrefabStage.prefabStageOpened += OnPrefabStageOpened;
         EditorSceneManager.sceneClosing += OnSceneClosing;
         LoadPrefabs();
-        AutoLevelName();
+        if (_root != null)
+        {
+            _levelName = _root.name;
+            RestoreLevelWorld();
+        }
+        else AutoLevelName();
         RefreshExistingLevels();
     }
 
@@ -377,6 +382,8 @@ public class LevelEditorWindow : EditorWindow
         float viewW = PanelWidth;
         GUILayout.BeginVertical(GUILayout.Width(viewW), GUILayout.MaxWidth(viewW));
         DrawHeader();
+        GUILayout.Space(4);
+        DrawWorldSelector();
         GUILayout.Space(4);
         DrawToolPalette();
         GUILayout.Space(4);
@@ -643,20 +650,15 @@ public class LevelEditorWindow : EditorWindow
         {
             if (i % cols == 0) GUILayout.BeginHorizontal();
 
-            // НЕ используем AssetPreview.GetAssetPreview — он генерит превью АСИНХРОННО и заставляет
-            // окно перерисовываться БЕСКОНЕЧНО, пока превью «грузятся»/инвалидируются (особенно после
-            // входа/выхода из префаба = сброс кэша превью) — это и есть петля. Спрайт тайла = своя
-            // текстура (512²), берём её напрямую: всегда готова, без асинхронной генерации.
-            Texture tex = _tileSprites[i].texture;
-
             var prev = GUI.backgroundColor;
             if (i == _selTile) GUI.backgroundColor = new Color(0.4f, 0.8f, 1f);
-            if (GUILayout.Button(new GUIContent(tex), GUILayout.Width(sz), GUILayout.Height(sz)))
+            if (GUILayout.Button(new GUIContent("", _tileSprites[i].name), GUILayout.Width(sz), GUILayout.Height(sz)))
             {
                 _selTile = i;
                 SceneView.RepaintAll();
             }
             GUI.backgroundColor = prev;
+            DrawTileThumbnail(GUILayoutUtility.GetLastRect(), _tileSprites[i]);
 
             if (i % cols == cols - 1 || i == _tileSprites.Length - 1) GUILayout.EndHorizontal();
         }
@@ -683,11 +685,13 @@ public class LevelEditorWindow : EditorWindow
         }
 
         // ── Создать новый уровень ─────────────────────────────────────────────
-        _levelName = EditorGUILayout.TextField("New level name", _levelName);
+        using (new EditorGUI.DisabledScope(_root != null))
+            _levelName = EditorGUILayout.TextField("New level name", _levelName);
         using (new GUILayout.HorizontalScope())
         {
-            if (GUILayout.Button("➕ New Level", GUILayout.Height(28)))
-                CreateNewLevel();
+            using (new EditorGUI.DisabledScope(string.IsNullOrEmpty(_levelName)))
+                if (GUILayout.Button("➕ New Level", GUILayout.Height(28)))
+                    CreateNewLevel();
 
             GUI.enabled = _root != null;
             var prev = GUI.backgroundColor;
@@ -1082,7 +1086,7 @@ public class LevelEditorWindow : EditorWindow
         var go = (GameObject)PrefabUtility.InstantiatePrefab(_pfTile, parent);
         go.transform.position = new Vector3(pos.x, pos.y, parent != null ? parent.position.z : 0f);
         var sr = go.GetComponent<SpriteRenderer>();
-        if (sr != null) sr.sprite = _tileSprites[_selTile];
+        if (sr != null) ApplyWorldTile(sr, _tileSprites[_selTile]);
         go.name = UniqueChildName(parent, _tileSprites[_selTile].name);
         return go;
     }
@@ -1564,6 +1568,7 @@ public class LevelEditorWindow : EditorWindow
     // ─── Level create / save ──────────────────────────────────────────────────
     private void CreateNewLevel()
     {
+        if (!ValidateWorldLevelName()) return;
         if (_root != null &&
             !EditorUtility.DisplayDialog("New Level",
                 "Текущий уровень будет закрыт. Продолжить?", "Да", "Отмена"))
@@ -1573,6 +1578,7 @@ public class LevelEditorWindow : EditorWindow
         if (_root != null) DestroyImmediate(_root);
 
         _root = BuildLevelScaffold(_levelName);
+        _loadedPrefabPath = null;
         Undo.RegisterCreatedObjectUndo(_root, "Create Level");
         EditorSceneManager.MarkSceneDirty(
             UnityEngine.SceneManagement.SceneManager.GetActiveScene());
@@ -1589,6 +1595,7 @@ public class LevelEditorWindow : EditorWindow
     {
         var root = new GameObject(levelName);
         root.AddComponent<LevelConfig>(); // 3 задачи-звезды по умолчанию — БЕЗ него звёзды не работают
+        ApplyWorldToNewLevel(root);
         new GameObject("Tiles").transform.SetParent(root.transform, false);
         new GameObject("Artifacts").transform.SetParent(root.transform, false);
 
@@ -3492,6 +3499,7 @@ public class LevelEditorWindow : EditorWindow
     private void BuildLevelFromSpec(LevelSpec spec)
     {
         if (spec == null) { Debug.LogWarning("[LevelEditor] Описания уровня нет."); return; }
+        if (!ValidateWorldLevelName() || !ValidateWorldAutoTiles()) return;
         if (_pfTile == null || _tileSprites == null || _tileSprites.Length == 0)
         { Debug.LogWarning("[LevelEditor] Нет Tile.prefab/спрайтов тайлсета."); return; }
         if (_root != null &&
@@ -3624,6 +3632,7 @@ public class LevelEditorWindow : EditorWindow
 
     private void ImportScheme(string text)
     {
+        if (!ValidateWorldLevelName() || !ValidateWorldAutoTiles()) return;
         var grid = ParseScheme(text);
         if (grid.Length == 0) { Debug.LogWarning("[LevelEditor] Схема пуста."); return; }
         // Свойства, которых нет в сетке символов: какие группы инверсные и какие кнопки лежат ВНУТРИ
@@ -4059,7 +4068,7 @@ public class LevelEditorWindow : EditorWindow
         var go = (GameObject)PrefabUtility.InstantiatePrefab(_pfTile, parent);
         go.transform.position = new Vector3(pos.x, pos.y, parent != null ? parent.position.z : 0f);
         var sr = go.GetComponent<SpriteRenderer>();
-        if (sr != null && sprite != null) sr.sprite = sprite;
+        if (sr != null && sprite != null) ApplyWorldTile(sr, sprite);
         go.name = UniqueChildName(parent, sprite != null ? sprite.name : "Tile");
         return go;
     }
@@ -4104,6 +4113,8 @@ public class LevelEditorWindow : EditorWindow
 
     private Sprite FindTile(int number)
     {
+        var set = SelectedTileSet;
+        if (set != null) return set.AutoTile(number);
         foreach (var s in _tileSprites) if (TileNumber(s.name) == number) return s;
         return null;
     }
@@ -4762,6 +4773,7 @@ public class LevelEditorWindow : EditorWindow
         _root = PrefabUtility.InstantiatePrefab(prefab) as GameObject;
         _loadedPrefabPath = path;
         _levelName = levelName;
+        RestoreLevelWorld();
 
         Selection.activeGameObject = _root;
         SceneView.FrameLastActiveSceneView();
@@ -4776,6 +4788,7 @@ public class LevelEditorWindow : EditorWindow
     private void SaveLevel()
     {
         if (_root == null) return;
+        if (!ValidateWorldLevelName()) return;
 
         // Если загружали — сохраняем по тому же пути; иначе по _levelName
         string dir  = "Assets/Resources/Levels";
@@ -4791,7 +4804,10 @@ public class LevelEditorWindow : EditorWindow
                 $"{path} уже существует. Перезаписать?", "Да", "Отмена"))
             return;
 
-        PrefabUtility.SaveAsPrefabAsset(_root, path);
+        var worldConfig = _root.GetComponent<LevelConfig>();
+        if (worldConfig != null) worldConfig.worldIndex = _worldIndex;
+        if (PrefabUtility.SaveAsPrefabAsset(_root, path) == null) return;
+        UpdateWorldLevelCount();
         AssetDatabase.Refresh();
         RefreshExistingLevels();
 
@@ -4870,12 +4886,27 @@ public class LevelEditorWindow : EditorWindow
 
     private void LoadTiles()
     {
+        if (SelectedTileSet != null)
+        {
+            _tileSprites = SelectedTileSet.Palette;
+            _selTile = Mathf.Clamp(_selTile, 0, Mathf.Max(0, _tileSprites.Length - 1));
+            return;
+        }
+        if (SelectedWorld != null)
+        {
+            _tileSprites = new Sprite[0];
+            _selTile = 0;
+            return;
+        }
         var guids = AssetDatabase.FindAssets("t:Sprite", new[] { "Assets/Sprites/Tileset" });
         var list  = new System.Collections.Generic.List<Sprite>();
         foreach (var g in guids)
         {
-            var s = AssetDatabase.LoadAssetAtPath<Sprite>(AssetDatabase.GUIDToAssetPath(g));
-            if (s != null) list.Add(s);
+            foreach (var asset in AssetDatabase.LoadAllAssetsAtPath(AssetDatabase.GUIDToAssetPath(g)))
+            {
+                var s = asset as Sprite;
+                if (s != null && !list.Contains(s)) list.Add(s);
+            }
         }
         list.Sort((a, b) => string.Compare(a.name, b.name, System.StringComparison.Ordinal));
         _tileSprites = list.ToArray();
@@ -5147,6 +5178,7 @@ public class LevelEditorWindow : EditorWindow
 
     private void AutoLevelName()
     {
+        if (AutoWorldLevelName()) return;
         // Ищем следующий свободный номер
         int n = 1;
         while (File.Exists($"Assets/Resources/Levels/Level_{n:D2}.prefab")) n++;

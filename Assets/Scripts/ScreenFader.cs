@@ -20,31 +20,12 @@ public class ScreenFader : MonoBehaviour
         if (Instance != null && Instance != this) { Destroy(gameObject); return; }
         Instance = this;
 
-        // Создаём свежий FadeCanvas + Image — без зависимости от сцены
+        if(fadeImage!=null)
         {
-            var fadeCanvasGO        = new GameObject("FadeCanvas");
-            var fadeCanvas          = fadeCanvasGO.AddComponent<Canvas>();
-            fadeCanvas.renderMode   = RenderMode.ScreenSpaceOverlay;
-            fadeCanvas.sortingOrder = 9999;
-
-            var imgGO  = new GameObject("Fade", typeof(RectTransform));
-            imgGO.transform.SetParent(fadeCanvasGO.transform, false);
-            var rt     = imgGO.GetComponent<RectTransform>();
-            rt.anchorMin = Vector2.zero;
-            rt.anchorMax = Vector2.one;
-            rt.sizeDelta = Vector2.zero;
-            rt.anchoredPosition = Vector2.zero;
-
-            fadeImage = imgGO.AddComponent<Image>();
-            fadeImage.color = Color.black;
-            fadeImage.raycastTarget = false;
-
-            // Сразу чёрный до первого рендера
             fadeImage.gameObject.SetActive(true);
             SetAlpha(1f);
         }
     }
-
     private void Start()
     {
         StartCoroutine(FadeIn());

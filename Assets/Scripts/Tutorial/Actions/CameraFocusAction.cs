@@ -29,6 +29,14 @@ namespace ClimbUp.Tutorial
         public override void Enter()
         {
             if (CameraController.Instance == null) return;
+            // The tutorial marker may live on a stationary character root.
+            // Use the same moving body target as normal gameplay for player focus.
+            if (targetId == "player")
+            {
+                CameraController.Instance.SetTemporaryTarget(
+                    CameraController.Instance.PlayerFollowTarget, lerpSpeed, distance, yOffset);
+                return;
+            }
             var tt = TutorialTarget.FindComponent(targetId);
             if (tt == null)
             {

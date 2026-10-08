@@ -51,7 +51,9 @@ public static class ArtifactCatalog
     {
         if (_perLevel != null) return;
 
-        int levels = LevelLoader.TotalLevels;
+        var catalog = WorldCatalog.Instance;
+        int levels = catalog != null && catalog.worlds.Length > 0
+            ? catalog.worlds[0].levelCount : Mathf.Min(12, LevelLoader.TotalLevels);
         _perLevel = new int[Mathf.Max(0, levels)];
         _total = 0;
         for (int i = 0; i < _perLevel.Length; i++)

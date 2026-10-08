@@ -7,7 +7,7 @@ namespace ClimbUp.Tutorial
     /// <summary>
     /// Универсальный исполнитель TutorialSequence.
     /// Не знает ни о пэдах, ни о чекпоинтах, ни о троллинге — всё в данных.
-    /// UI собирается кодом (можно вынести в префаб позже, но в Phase B это не цель).
+    /// UI и подсветки создаются из редактируемых префабов.
     /// </summary>
     public class TutorialPlayer : MonoBehaviour
     {
@@ -20,17 +20,11 @@ namespace ClimbUp.Tutorial
         [Tooltip("Сразу пропустить туториал если completeFlag уже выставлен")]
         [SerializeField] private bool respectCompleteFlag = true;
 
-        [Header("UI Style")]
-        [SerializeField] private string  mainCanvasName  = "Canvas";
-        [SerializeField] private Vector2 panelSize        = new Vector2(360f, 85f);
-        [SerializeField] private Vector2 panelAnchoredPos = new Vector2(-20f, 20f);
-        [SerializeField] private Color   panelBgColor     = new Color(0.06f, 0.03f, 0.18f, 0.88f);
-        [SerializeField] private Color   hintTextColor    = new Color(1f, 0.85f, 0.1f);
-        [SerializeField] private int     hintFontSize     = 22;
-        [SerializeField] private int     dotsFontSize     = 11;
-        [SerializeField] private float   checkpointRingSize = 110f;
-        [SerializeField] private int     checkpointFontSize = 86;
-
+        [Header("UI prefabs")]
+        [SerializeField] private string mainCanvasName="Canvas";
+        [SerializeField] private TutorialView viewPrefab;
+        [SerializeField] private Canvas highlightCanvasPrefab;
+        [SerializeField] private RectTransform highlightPrefab;
         [Header("Animation")]
         [SerializeField] private float pulseScaleUpDuration   = 0.6f;
         [SerializeField] private float pulseScaleDownDuration = 0.4f;
@@ -70,6 +64,7 @@ namespace ClimbUp.Tutorial
         {
             // На всякий случай сбрасываем гейт ввода (статика могла остаться с прошлой сессии)
             TutorialInputGate.ResetAll();
+            TutorialUIVisibility.Instance?.RestoreAll();
 
             if (sequence == null) { enabled = false; return; }
             if (respectCompleteFlag && IsAlreadyComplete(sequence))
@@ -92,6 +87,7 @@ namespace ClimbUp.Tutorial
 
             _ringCanvas = CreateRingCanvas();
             BuildPanelUI();
+            TutorialUIVisibility.Instance?.BindTutorial(_panel, _ringCanvas.gameObject);
 
             int startIdx = 0;
             if (!string.IsNullOrEmpty(startAtStepId))
@@ -135,10 +131,13 @@ namespace ClimbUp.Tutorial
             }
         }
 
+        private void OnDisable() => TutorialUIVisibility.Instance?.RestoreAll();
+
         private void OnDestroy()
         {
             ExitCurrentStep();
             TutorialInputGate.ResetAll();
+            TutorialUIVisibility.Instance?.RestoreAll();
             if (CameraController.Instance != null)
                 CameraController.Instance.ClearTemporaryTarget(0f);
             if (_panel)      Destroy(_panel);
@@ -253,6 +252,7 @@ namespace ClimbUp.Tutorial
             if (_currentStep != null && _currentStep.stopAfterComplete)
             {
                 ExitCurrentStep();
+                TutorialUIVisibility.Instance?.RestoreAll();
                 if (_panel) _panel.SetActive(false);
                 _running     = false;
                 _currentStep = null;
@@ -280,6 +280,7 @@ namespace ClimbUp.Tutorial
         /// <summary>Debug: сбрасывает completeFlag + дополнительные флаги и перезапускает туториал.</summary>
         public void DebugResetTutorial()
         {
+            TutorialUIVisibility.Instance?.RestoreAll();
             if (sequence != null)
             {
                 if (!string.IsNullOrEmpty(sequence.completeFlag))
@@ -315,6 +316,7 @@ namespace ClimbUp.Tutorial
             }
             // Полностью снимаем блокировки на финале — иначе UI/ввод останутся выключенными
             TutorialInputGate.ResetAll();
+            TutorialUIVisibility.Instance?.RestoreAll();
             // Возвращаем камеру к игроку (на случай если последний шаг был CameraFocusAction)
             if (CameraController.Instance != null)
                 CameraController.Instance.ClearTemporaryTarget(4f);
@@ -379,85 +381,23 @@ namespace ClimbUp.Tutorial
         }
 
         // ─── UI build ────────────────────────────────────────────────────────
-        private static Canvas CreateRingCanvas()
-        {
-            var go = new GameObject("TutorialRingCanvas");
-            var c  = go.AddComponent<Canvas>();
-            c.renderMode   = RenderMode.ScreenSpaceOverlay;
-            c.sortingOrder = 50;
-            return c;
-        }
+        private Canvas CreateRingCanvas() => Instantiate(highlightCanvasPrefab);
 
         private void BuildPanelUI()
         {
-            if (_canvas == null) return;
-
-            var font    = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
-            var fredoka = Resources.Load<Font>("../Fonts/FredokaOne-Regular") ?? font;
-
-            _panel = new GameObject("TutorialPanel", typeof(RectTransform));
-            _panel.transform.SetParent(_canvas.transform, false);
-            var rt = _panel.GetComponent<RectTransform>();
-            rt.anchorMin = rt.anchorMax = new Vector2(1f, 0f);
-            rt.pivot     = new Vector2(1f, 0f);
-            rt.anchoredPosition = panelAnchoredPos;
-            rt.sizeDelta = panelSize;
-            var bg = _panel.AddComponent<Image>();
-            bg.color = panelBgColor;
-
-            var hGO = MkTxt("Hint", _panel.transform, fredoka);
-            var hRt = hGO.GetComponent<RectTransform>();
-            hRt.anchorMin = new Vector2(0f, 0.2f); hRt.anchorMax = new Vector2(1f, 1f);
-            hRt.offsetMin = new Vector2(12f, 0f);  hRt.offsetMax = new Vector2(-12f, 0f);
-            _hintText = hGO.GetComponent<Text>();
-            _hintText.fontSize  = hintFontSize;
-            _hintText.fontStyle = FontStyle.Bold;
-            _hintText.color     = hintTextColor;
-            _hintText.alignment = TextAnchor.MiddleCenter;
-
-            var dGO = MkTxt("Dots", _panel.transform, font);
-            var dRt = dGO.GetComponent<RectTransform>();
-            dRt.anchorMin = new Vector2(0f, 0f); dRt.anchorMax = new Vector2(1f, 0.25f);
-            dRt.offsetMin = dRt.offsetMax = Vector2.zero;
-            _stepDots = dGO.GetComponent<Text>();
-            _stepDots.fontSize  = dotsFontSize;
-            _stepDots.color     = new Color(1f, 1f, 1f, 0.4f);
-            _stepDots.alignment = TextAnchor.MiddleCenter;
+            if(_canvas==null || viewPrefab==null) return;
+            var parent=_canvas.transform.Find("SafeArea");
+            var view=Instantiate(viewPrefab,parent!=null ? parent : _canvas.transform);
+            _panel=view.gameObject;
+            _hintText=view.hint;_subText=view.subtitle;_stepDots=view.steps;
         }
-
         private RectTransform BuildCheckpointIndicator(Color fillColor)
         {
-            var font = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
-
-            var root = new GameObject("CP", typeof(RectTransform));
-            root.transform.SetParent(_ringCanvas.transform, false);
-            var rt = root.GetComponent<RectTransform>();
-            rt.anchorMin = rt.anchorMax = new Vector2(0.5f, 0.5f);
-            rt.pivot = new Vector2(0.5f, 0.5f);
-            rt.sizeDelta = new Vector2(checkpointRingSize, checkpointRingSize);
-
-            var fillGO = new GameObject("Fill", typeof(RectTransform));
-            fillGO.transform.SetParent(root.transform, false);
-            var fRt = fillGO.GetComponent<RectTransform>();
-            fRt.anchorMin = Vector2.zero; fRt.anchorMax = Vector2.one;
-            fRt.offsetMin = fRt.offsetMax = Vector2.zero;
-            var fill = fillGO.AddComponent<Image>();
-            fill.sprite = CreateCircleSprite(64);
-            fill.color  = fillColor;
-
-            var ringGO = new GameObject("Ring", typeof(RectTransform));
-            ringGO.transform.SetParent(root.transform, false);
-            var rRt = ringGO.GetComponent<RectTransform>();
-            rRt.anchorMin = Vector2.zero; rRt.anchorMax = Vector2.one;
-            rRt.offsetMin = rRt.offsetMax = Vector2.zero;
-            var ringT = ringGO.AddComponent<Text>();
-            ringT.text = "○"; ringT.font = font; ringT.fontSize = checkpointFontSize;
-            ringT.fontStyle = FontStyle.Bold; ringT.alignment = TextAnchor.MiddleCenter;
-            ringT.color = new Color(fillColor.r, fillColor.g, fillColor.b, 1f);
-
-            return rt;
+            var rect=Instantiate(highlightPrefab,_ringCanvas.transform);
+            foreach(var graphic in rect.GetComponentsInChildren<Graphic>())
+                graphic.color=graphic is Text ? new Color(fillColor.r,fillColor.g,fillColor.b,1) : fillColor;
+            return rect;
         }
-
         private void MoveRingToWorld(RectTransform ring, Vector3 worldPos)
         {
             if (ring == null || _cam == null) return;
@@ -501,28 +441,5 @@ namespace ClimbUp.Tutorial
             _stepDots.text = sb.ToString().TrimEnd();
         }
 
-        // ─── Helpers ─────────────────────────────────────────────────────────
-        private static Sprite CreateCircleSprite(int size)
-        {
-            var tex = new Texture2D(size, size, TextureFormat.RGBA32, false);
-            float h = size * 0.5f;
-            for (int y = 0; y < size; y++)
-                for (int x = 0; x < size; x++)
-                {
-                    float d = Vector2.Distance(new Vector2(x + 0.5f, y + 0.5f), new Vector2(h, h));
-                    float a = Mathf.Clamp01(1f - (d / h));
-                    tex.SetPixel(x, y, new Color(1f, 1f, 1f, a * a));
-                }
-            tex.Apply();
-            return Sprite.Create(tex, new Rect(0, 0, size, size), new Vector2(0.5f, 0.5f));
-        }
-
-        private static GameObject MkTxt(string name, Transform parent, Font font)
-        {
-            var go = new GameObject(name, typeof(RectTransform));
-            go.transform.SetParent(parent, false);
-            var t = go.AddComponent<Text>(); t.font = font; t.supportRichText = false;
-            return go;
-        }
     }
 }

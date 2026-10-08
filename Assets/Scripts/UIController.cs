@@ -47,9 +47,9 @@ public class UIController : MonoBehaviour
 
         bool isMenuScene = SceneManager.GetActiveScene().buildIndex == 0;
         if (!isMenuScene)
-            SetText(LevelUI,   $"LEVEL: {LevelLoader.PendingLevel}");
+            SetText(LevelUI,   $"УРОВЕНЬ {LevelLoader.PendingLevel:00}");
         else
-            SetText(UpgradeUI, $"COST: {SaveSystem.UpgradeCost}");
+            SetText(UpgradeUI, $"УЛУЧШИТЬ • {SaveSystem.UpgradeCost}");
     }
 
     // ─── Обработчики событий ─────────────────────────────────────────────────
@@ -85,7 +85,7 @@ public class UIController : MonoBehaviour
     }
 
     public void UpdateUpgradeCostUI()
-        => SetText(UpgradeUI, $"COST: {SaveSystem.UpgradeCost}");
+        => SetText(UpgradeUI, $"УЛУЧШИТЬ • {SaveSystem.UpgradeCost}");
 
     // ─── Вспомогательное ─────────────────────────────────────────────────────
     private static void SetText(Text label, string value)

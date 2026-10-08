@@ -15,21 +15,33 @@ public class CameraController : MonoBehaviour
     [Tooltip("Сдвиг по Y для стандартного следования за Player (1 = игрок ниже центра)")]
     [SerializeField] private float defaultYOffset = 1f;
 
+    [Tooltip("Штатная дистанция по Z от точки player, как Distance в CameraFocusAction.")]
+    [Min(0.01f)] [SerializeField] private float defaultDistance = 9f;
+
     // ── Temporary override ───────────────────────────────────────────────────
     private Transform _overrideTarget;
     private float     _overrideLerpSpeed;
     private bool      _hasOverrideZ;
-    private float     _overrideZ;
+    private float     _overrideDistance;
     private float     _overrideYOffset;
     private Vector3   _overrideLocalOffset;
-    private float     _originalZ;
+    private bool      _returningToPlayer;
+    private float     _returnLerpSpeed;
 
     public static CameraController Instance { get; private set; }
+
+    public Transform PlayerFollowTarget
+    {
+        get
+        {
+            if (target == null) target = FindPlayerTarget();
+            return target;
+        }
+    }
 
     private void Awake()
     {
         Instance   = this;
-        _originalZ = transform.position.z;
     }
     private void OnDestroy() { if (Instance == this) Instance = null; }
 
@@ -41,38 +53,37 @@ public class CameraController : MonoBehaviour
     public void SetTemporaryTarget(Transform t, float lerpSpeed = 4f,
         float distance = 0f, float yOffset = 0f, Vector3 worldOffset = default)
     {
+        _returningToPlayer   = false;
         _overrideTarget      = t;
         _overrideLerpSpeed   = lerpSpeed;
         _overrideYOffset     = yOffset;
         _overrideLocalOffset = worldOffset; // переменная названа исторически, теперь world
         _hasOverrideZ        = distance > 0f;
-        if (_hasOverrideZ && t != null)
-            _overrideZ = t.position.z + worldOffset.z - distance;
+        _overrideDistance = distance;
     }
 
-    /// <summary>Возвращает камеру к стандартной цели (Player) и оригинальному Z.</summary>
+    /// <summary>Возвращает камеру к стандартной цели, дистанции и сдвигу.</summary>
     public void ClearTemporaryTarget(float lerpSpeed = 4f)
     {
         _overrideTarget    = null;
         _overrideLerpSpeed = lerpSpeed;
         _hasOverrideZ      = false;
+        _returnLerpSpeed   = Mathf.Max(0f, lerpSpeed);
+        _returningToPlayer = _returnLerpSpeed > 0f;
     }
 
     private void LateUpdate()
     {
-        if (target == null) target = FindPlayerTarget();
-
-        Transform active = _overrideTarget != null ? _overrideTarget : target;
+        Transform active = _overrideTarget != null ? _overrideTarget : PlayerFollowTarget;
         if (active == null) return;
-
-        float wantZ = _hasOverrideZ
-            ? _overrideZ
-            : (_overrideTarget != null ? transform.position.z : _originalZ);
 
         float yOff = _overrideTarget != null ? _overrideYOffset : defaultYOffset;
         Vector3 activePos = _overrideTarget != null
             ? active.position + _overrideLocalOffset
             : active.position;
+        float wantZ = _hasOverrideZ
+            ? activePos.z - _overrideDistance
+            : (_overrideTarget != null ? transform.position.z : activePos.z - defaultDistance);
 
         Vector3 desired = new Vector3(
             activePos.x,
@@ -81,13 +92,21 @@ public class CameraController : MonoBehaviour
 
         float lerp = _overrideTarget != null
             ? _overrideLerpSpeed
-            : defaultLerpSpeed;
+            : (_returningToPlayer ? _returnLerpSpeed : defaultLerpSpeed);
 
         if (lerp <= 0f)
             transform.position = desired;
         else
             transform.position = Vector3.Lerp(transform.position, desired,
                 1f - Mathf.Exp(-lerp * Time.unscaledDeltaTime));
+
+        // Use the transition speed until close to the regular player framing,
+        // then resume the authored gameplay follow speed (which may be instant).
+        if (_returningToPlayer && (transform.position - desired).sqrMagnitude < .0001f)
+        {
+            transform.position = desired;
+            _returningToPlayer = false;
+        }
     }
 
     private static Transform FindPlayerTarget()

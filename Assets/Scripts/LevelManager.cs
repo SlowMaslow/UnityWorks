@@ -204,6 +204,7 @@ public class LevelManager : MonoBehaviour
         // сказать «+0», а не «+3». Иначе картинка «наполнялась» бы фармом одного уровня.
         int bankedBefore   = SaveSystem.GetLevelArtifacts(_currentLevelIndex);
         int artifactsAdded = Mathf.Max(0, ArtifactsCollected - bankedBefore);
+        if(_config!=null && _config.excludeFromCollection)artifactsAdded=0;
         bool packWasDone   = ArtifactCatalog.PackComplete;
         SaveSystem.TrySetLevelArtifacts(_currentLevelIndex, ArtifactsCollected);
         SaveSystem.UnlockNextLevel(_currentLevelIndex, total);
@@ -214,6 +215,7 @@ public class LevelManager : MonoBehaviour
         var result = new LevelResult
         {
             levelIndex     = _currentLevelIndex,
+            collectionExcluded = _config!=null && _config.excludeFromCollection,
             stars          = SaveSystem.CountBits(bestMask),   // РЕКОРД (финалка не регрессирует)
             starsThisRun   = SaveSystem.CountBits(runMask),
             taskMask       = bestMask,

@@ -8,6 +8,9 @@ using System.Collections.Generic;
 /// </summary>
 public class LevelConfig : MonoBehaviour
 {
+    [HideInInspector] public int worldIndex = -1;
+    [Tooltip("Prototype level: saves its own records, but does not add keys to the first world's collection.")]
+    public bool excludeFromCollection;
     /// <summary>Типы задач под звёзды. Добавить новый тип = новый case в оценке (LevelManager).</summary>
     public enum StarTaskType
     {

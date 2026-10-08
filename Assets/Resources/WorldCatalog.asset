@@ -1,0 +1,25 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: a9a08fe7124982047a256d4d5cd7d895, type: 3}
+  m_Name: WorldCatalog
+  m_EditorClassIdentifier: 
+  worlds:
+  - title: "\u041B\u0415\u0421\u041D\u042B\u0415 \u0412\u0415\u0420\u0428\u0418\u041D\u042B"
+    firstLevel: 1
+    levelCount: 12
+    previewUnlocked: 0
+    tileSet: {fileID: 11400000, guid: 6e9704e71f7339f489df044a6e02ad7c, type: 2}
+  - title: "\u041F\u0423\u0421\u0422\u042B\u041D\u041D\u042B\u0415 \u0420\u0423\u0418\u041D\u042B"
+    firstLevel: 13
+    levelCount: 1
+    previewUnlocked: 1
+    tileSet: {fileID: 11400000, guid: 192d1e81157a7e84faf0763c7f82bbc8, type: 2}

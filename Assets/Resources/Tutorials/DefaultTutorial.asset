@@ -95,6 +95,8 @@ MonoBehaviour:
     highlights:
     - targetId: blue_pad
       color: {r: 1, g: 0.85, b: 0.1, a: 1}
+    - targetId: red_pad
+      color: {r: 1, g: 0.85, b: 0.1, a: 1}
     - targetId: zone_3
       color: {r: 1, g: 0.25, b: 0.25, a: 0.55}
     actions: []
@@ -113,6 +115,7 @@ MonoBehaviour:
     highlights: []
     actions:
     - rid: 7932376582882853423
+    - rid: 980374739879985427
     setFlagOnEnter: TutorialPastTroll
     setFlagOnComplete: 
     skipIfFlagSet: 
@@ -172,10 +175,13 @@ MonoBehaviour:
     subText: 
     condition:
       rid: 7932376582882853471
-    autoAdvanceDelay: 4
+    autoAdvanceDelay: 6.5
     highlights: []
     actions:
     - rid: 7932376582882853493
+    - rid: 980374739879985433
+    - rid: 980374739879985434
+    - rid: 980374739879985429
     setFlagOnEnter: 
     setFlagOnComplete: 
     skipIfFlagSet: 
@@ -183,6 +189,25 @@ MonoBehaviour:
   references:
     version: 2
     RefIds:
+    - rid: 980374739879985427
+      type: {class: HideUIAction, ns: ClimbUp.Tutorial, asm: Assembly-CSharp}
+      data:
+        elements: 7
+    - rid: 980374739879985429
+      type: {class: ShowUIAction, ns: ClimbUp.Tutorial, asm: Assembly-CSharp}
+      data:
+        elements: 7
+    - rid: 980374739879985433
+      type: {class: DelayAction, ns: ClimbUp.Tutorial, asm: Assembly-CSharp}
+      data:
+        seconds: 2
+    - rid: 980374739879985434
+      type: {class: CameraFocusAction, ns: ClimbUp.Tutorial, asm: Assembly-CSharp}
+      data:
+        targetId: player
+        lerpSpeed: 4
+        distance: 9
+        yOffset: 1
     - rid: 7932376582882853240
       type: {class: EventTutorialCondition, ns: ClimbUp.Tutorial, asm: Assembly-CSharp}
       data:

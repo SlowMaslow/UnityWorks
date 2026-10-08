@@ -1,0 +1,46 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 03c31e1414549d4468c6f19a5a6edab4, type: 3}
+  m_Name: DesertTiles
+  m_EditorClassIdentifier: 
+  tiles:
+  - {fileID: 8346163572443680967, guid: c79bf51594d3eec45b0f356e7a14aa17, type: 3}
+  - {fileID: -5157720553279893196, guid: c79bf51594d3eec45b0f356e7a14aa17, type: 3}
+  - {fileID: -732528430181657366, guid: c79bf51594d3eec45b0f356e7a14aa17, type: 3}
+  - {fileID: -7273995886928417929, guid: c79bf51594d3eec45b0f356e7a14aa17, type: 3}
+  - {fileID: -6481730048186309595, guid: c79bf51594d3eec45b0f356e7a14aa17, type: 3}
+  - {fileID: -2817023194984153276, guid: c79bf51594d3eec45b0f356e7a14aa17, type: 3}
+  - {fileID: 4948329794976942193, guid: c79bf51594d3eec45b0f356e7a14aa17, type: 3}
+  - {fileID: 1054320955128608301, guid: c79bf51594d3eec45b0f356e7a14aa17, type: 3}
+  - {fileID: -6430746556381870178, guid: c79bf51594d3eec45b0f356e7a14aa17, type: 3}
+  - {fileID: -2864822817636701298, guid: c79bf51594d3eec45b0f356e7a14aa17, type: 3}
+  - {fileID: -8276373895151886570, guid: c79bf51594d3eec45b0f356e7a14aa17, type: 3}
+  - {fileID: -7317822557703146430, guid: c79bf51594d3eec45b0f356e7a14aa17, type: 3}
+  - {fileID: 3255466193929843133, guid: 804403ed7a15fb441a59bc53b49d9a7f, type: 3}
+  autoTiles:
+  - {fileID: -5157720553279893196, guid: c79bf51594d3eec45b0f356e7a14aa17, type: 3}
+  - {fileID: -732528430181657366, guid: c79bf51594d3eec45b0f356e7a14aa17, type: 3}
+  - {fileID: -732528430181657366, guid: c79bf51594d3eec45b0f356e7a14aa17, type: 3}
+  - {fileID: 8346163572443680967, guid: c79bf51594d3eec45b0f356e7a14aa17, type: 3}
+  - {fileID: -7273995886928417929, guid: c79bf51594d3eec45b0f356e7a14aa17, type: 3}
+  - {fileID: -2864822817636701298, guid: c79bf51594d3eec45b0f356e7a14aa17, type: 3}
+  - {fileID: -6481730048186309595, guid: c79bf51594d3eec45b0f356e7a14aa17, type: 3}
+  - {fileID: -2817023194984153276, guid: c79bf51594d3eec45b0f356e7a14aa17, type: 3}
+  - {fileID: -2817023194984153276, guid: c79bf51594d3eec45b0f356e7a14aa17, type: 3}
+  - {fileID: 4948329794976942193, guid: c79bf51594d3eec45b0f356e7a14aa17, type: 3}
+  - {fileID: 1054320955128608301, guid: c79bf51594d3eec45b0f356e7a14aa17, type: 3}
+  - {fileID: 3255466193929843133, guid: 804403ed7a15fb441a59bc53b49d9a7f, type: 3}
+  backdropPrefab: {fileID: 5391863800545669589, guid: 66aca6dcdcd605c4699234fe1403aea5, type: 3}
+  backdropScale: {x: 3, y: 3, z: 3}
+  cellSize: 0.5
+  excludeFromCollection: 1
+  squareGroundSprites: 1
