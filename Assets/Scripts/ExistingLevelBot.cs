@@ -7,7 +7,7 @@ using System.Collections;
 using UnityEngine;
 
 // Supplies input to the real controller. No route is authored into the level.
-public sealed class ExistingLevelBot : MonoBehaviour
+public sealed partial class ExistingLevelBot : MonoBehaviour
 {
     public ClimbController player;
     public GameObject levelRoot;
@@ -15,6 +15,8 @@ public sealed class ExistingLevelBot : MonoBehaviour
     public bool collectKeys = true;
     public bool fastInput;
     public bool alternatingHands = true;
+    public int[] keyOrder = Array.Empty<int>();
+    public bool allowKeyTouches = true;
     public string reportPath;
     public string phase, objective;
     public Vector3 target;
@@ -58,6 +60,8 @@ public sealed class ExistingLevelBot : MonoBehaviour
         public bool requireAllKeys;
         public bool fastInput;
         public bool alternatingHands;
+        public int[] requestedKeyOrder;
+        public KeyPickup[] pickups;
         public string detail, phase, objective;
         public int level, keys, totalKeys, successfulGrips, replans;
         public int availableHolds, reachableHolds, goalHolds;
@@ -75,6 +79,9 @@ public sealed class ExistingLevelBot : MonoBehaviour
         if (GameManager.Instance != null || LevelManager.Instance != null)
         { Finish(false, "Тест не изолирован от сохранений игры."); return; }
         keys = levelRoot.GetComponentsInChildren<Artifact>(true);
+        if (keyOrder.Length > 0 && (keyOrder.Length != keys.Length || keyOrder.Distinct().Count() != keys.Length || keyOrder.Any(i => i < 0 || i >= keys.Length)))
+        { Finish(false, "Неверный порядок ключей."); return; }
+        observedKeys = new bool[keys.Length];
         var finish = levelRoot.transform.Find("Flag_finish");
         finishCollider = finish != null ? finish.GetComponentInChildren<Collider>() : null;
         win = player.GetComponent<WinScript>();
@@ -99,6 +106,7 @@ public sealed class ExistingLevelBot : MonoBehaviour
     {
         if (finished) return;
         if (phase == "prepare") return;
+        ObservePickups();
         if (player.EditorTestBroken) { Finish(false, "Бот сорвался. Это не доказательство непроходимости уровня."); return; }
         if (Time.time - started > 150) { Finish(false, "Лимит времени бота."); return; }
         if (phase == "start")
@@ -119,6 +127,7 @@ public sealed class ExistingLevelBot : MonoBehaviour
             if (Time.time - phaseStarted < .06f) return;
             if (win.WinValue >= 2 && (!collectKeys || keys.All(k => k.IsCollected)))
             { phase = "finish"; phaseStarted = Time.time; return; }
+            if (allowKeyTouches && TryBeginKeyTouch()) return;
             var planning = System.Diagnostics.Stopwatch.StartNew();
             bool planned = PlanStance();
             maxPlanningMilliseconds = Mathf.Max(maxPlanningMilliseconds, (float)planning.Elapsed.TotalMilliseconds);
@@ -147,7 +156,7 @@ public sealed class ExistingLevelBot : MonoBehaviour
                 requested = target, objective = objective });
             phase = "drag"; phaseStarted = Time.time; reachedAt = -1;
         }
-        if (phase == "drag")
+        if (phase == "drag" || phase == "touch")
         {
             var pad = player.padRb[movingPad].position;
             if (fastInput && Clear(pad))
@@ -164,6 +173,15 @@ public sealed class ExistingLevelBot : MonoBehaviour
                     cursor = Vector3.MoveTowards(pad, player.EditorTestShoulder(movingPad), .045f);
             }
             player.EditorTestTarget = cursor;
+            if (phase == "touch")
+            {
+                if (keys[touchKey].IsCollected)
+                {
+                    if (!ContinueAfterKeyTouch()) { Finish(false, "Ключ взят, но бот не нашёл следующую опору."); return; }
+                }
+                else if (Time.time - phaseStarted > 6) Finish(false, "Бот не смог коснуться ключа.");
+                return;
+            }
             if (Vector3.Distance(pad, target) < .028f)
             {
                 if (reachedAt < 0) reachedAt = Time.time;
@@ -223,7 +241,8 @@ public sealed class ExistingLevelBot : MonoBehaviour
                 for (int k = 0; k < keys.Length; k++)
                 {
                     var collider = keys[k].GetComponent<Collider>();
-                    navigationKeys[i][k] = collider != null && (Touches(collider, landings[0]) || Touches(collider, landings[1]));
+                    navigationKeys[i][k] = collider != null && (Touches(collider, landings[0]) || Touches(collider, landings[1]) ||
+                        (allowKeyTouches && CanReachKeyFromAnchor(navigationPoints[i], collider)));
                 }
                 navigationFinish[i] = Touches(finishCollider, landings[0]) && Touches(finishCollider, landings[1]);
                 navigationGraph[i] = new List<NavEdge>();
@@ -369,6 +388,7 @@ public sealed class ExistingLevelBot : MonoBehaviour
             {
                 var key = keys[k];
                 if (key.IsCollected) continue;
+                if (keyOrder.Length > 0 && k != OrderedKey()) continue;
                 if (navigationKeys != null && cachedIndex >= 0)
                 {
                     if (navigationKeys[cachedIndex][k]) { objective = "key " + key.transform.position; return true; }
@@ -388,22 +408,28 @@ public sealed class ExistingLevelBot : MonoBehaviour
     private static string EdgeKey(Vector3 a, Vector3 b) =>
         Mathf.RoundToInt(a.x * 1000) + "," + Mathf.RoundToInt(a.y * 1000) + ">" + Mathf.RoundToInt(b.x * 1000) + "," + Mathf.RoundToInt(b.y * 1000);
 
-    private List<Vector3> FindDragPath(Vector3 from, Vector3 to, Vector3 anchor)
+    private List<Vector3> FindDragPath(Vector3 from, Vector3 to, Vector3 anchor, bool broadSearch = false)
     {
-        Vector3 lift = from + Vector3.up * .045f;
         bool needsLift = !Clear(from);
         if (needsLift)
         {
-            if (!Clear(lift)) return null;
-            var rest = FindDragPath(lift, to, anchor);
-            if (rest != null) rest.Insert(0, lift);
-            return rest;
+            foreach (var direction in new[] { Vector3.up, Vector3.left, Vector3.right, Vector3.down })
+            {
+                var escape = from + direction * .045f;
+                if (!Clear(escape)) continue;
+                var rest = FindDragPath(escape, to, anchor, broadSearch);
+                if (rest == null) continue;
+                rest.Insert(0, escape);
+                return rest;
+            }
+            return null;
         }
         if (SegmentClear(from, to)) return new List<Vector3> { to };
         const float step = .08f;
-        var origin = new Vector3(Mathf.Min(from.x, to.x) - .65f, Mathf.Min(from.y, to.y) - .65f, 0);
-        int width = Mathf.CeilToInt((Mathf.Abs(from.x - to.x) + 1.3f) / step) + 1;
-        int height = Mathf.CeilToInt((Mathf.Abs(from.y - to.y) + 1.3f) / step) + 1;
+        float span = player.armLength * 2 + player.shoulderOffsetX * 2 - .08f;
+        var origin = broadSearch ? anchor - new Vector3(span, span, 0) : new Vector3(Mathf.Min(from.x, to.x) - .65f, Mathf.Min(from.y, to.y) - .65f, 0);
+        int width = Mathf.CeilToInt((broadSearch ? span * 2 : Mathf.Abs(from.x - to.x) + 1.3f) / step) + 1;
+        int height = Mathf.CeilToInt((broadSearch ? span * 2 : Mathf.Abs(from.y - to.y) + 1.3f) / step) + 1;
         int total = width * height;
         Func<int, Vector3> point = i => origin + new Vector3(i % width * step, i / width * step, 0);
         int start = Mathf.Clamp(Mathf.RoundToInt((from.x - origin.x) / step), 0, width - 1) + Mathf.Clamp(Mathf.RoundToInt((from.y - origin.y) / step), 0, height - 1) * width;
@@ -415,7 +441,6 @@ public sealed class ExistingLevelBot : MonoBehaviour
         var open = new SortedSet<Tuple<float, int, int>>();
         int sequence = 0;
         open.Add(Tuple.Create(Vector3.Distance(from, to), start, sequence++));
-        float span = player.armLength * 2 + player.shoulderOffsetX * 2 - .08f;
         for (int iteration = 0; iteration < total; iteration++)
         {
             if (open.Count == 0) break;
@@ -450,7 +475,7 @@ public sealed class ExistingLevelBot : MonoBehaviour
                 }
             }
         }
-        return null;
+        return broadSearch ? null : FindDragPath(from, to, anchor, true);
     }
 
     private bool SegmentClear(Vector3 from, Vector3 to)
@@ -477,7 +502,8 @@ public sealed class ExistingLevelBot : MonoBehaviour
     private void Finish(bool passed, string detail)
     {
         finished = true;
-        var report = new Report { passed = passed, requireAllKeys = collectKeys, fastInput = fastInput, alternatingHands = alternatingHands, detail = detail, level = levelNumber,
+        var report = new Report { passed = passed, requireAllKeys = collectKeys, fastInput = fastInput, alternatingHands = alternatingHands,
+            requestedKeyOrder = keyOrder, pickups = pickups.ToArray(), detail = detail, level = levelNumber,
             keys = keys != null ? keys.Count(k => k.IsCollected) : 0, totalKeys = keys != null ? keys.Length : 0,
             seconds = Time.time - started, successfulGrips = successfulGrips, replans = replans,
             maxPlanningMilliseconds = maxPlanningMilliseconds, maxDragPlanningMilliseconds = maxDragPlanningMilliseconds, preparationMilliseconds = preparationMilliseconds,

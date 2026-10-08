@@ -25,11 +25,22 @@ public static class ExistingLevelPlaytest
     public static void StartFirstFastFinish() => StartLevelWithPace(1, false, true);
 
     [MenuItem("Tools/ClimbUp/Автотест/Level 01 — быстрый сбор ключей")]
-    public static void StartFirstFastKeys() => StartLevelWithPace(1, true, true);
+    public static void StartFirstFastKeys()
+    {
+        var order = ExistingLevelRouteStudy.ValidatedOrder(1);
+        if (order.Length > 0) StartLevelWithOrder(1, order);
+        else StartLevelWithPace(1, true, true);
+    }
 
     public static void StartLevel(int number, bool collectKeys) => StartLevelWithPace(number, collectKeys, false);
 
     public static void StartLevelWithPace(int number, bool collectKeys, bool fastInput)
+        => StartRun(number, collectKeys, fastInput, Array.Empty<int>());
+
+    public static void StartLevelWithOrder(int number, int[] keyOrder)
+        => StartRun(number, true, true, keyOrder);
+
+    private static void StartRun(int number, bool collectKeys, bool fastInput, int[] keyOrder)
     {
         if (EditorApplication.isPlayingOrWillChangePlaymode)
             throw new InvalidOperationException("Остановите игру перед автотестом.");
@@ -40,7 +51,7 @@ public static class ExistingLevelPlaytest
         var playerPrefab = AssetDatabase.LoadAssetAtPath<GameObject>("Assets/Prefabs/Player.prefab");
         if (source == null || playerPrefab == null) throw new InvalidOperationException("Уровень или Player.prefab не найден.");
         Directory.CreateDirectory(ReportDirectory);
-        string report = Path.GetFullPath($"{ReportDirectory}/Level_{number:00}_{(collectKeys ? "keys" : "finish")}{(fastInput ? "_fast" : "")}.json");
+        string report = Path.GetFullPath(ReportFor(number, collectKeys, fastInput, keyOrder));
         if (File.Exists(report))
         {
             string history = Path.Combine(ReportDirectory, "History");
@@ -66,6 +77,7 @@ public static class ExistingLevelPlaytest
             driver.levelNumber = number;
             driver.collectKeys = collectKeys;
             driver.fastInput = fastInput;
+            driver.keyOrder = keyOrder;
             driver.reportPath = report;
             if (!EditorSceneManager.SaveScene(fixture, ScenePath)) throw new InvalidOperationException("Не удалось сохранить тестовую сцену.");
         }
@@ -80,6 +92,10 @@ public static class ExistingLevelPlaytest
         EditorSceneManager.playModeStartScene = AssetDatabase.LoadAssetAtPath<SceneAsset>(ScenePath);
         EditorApplication.isPlaying = true;
     }
+
+    public static string ReportFor(int number, bool collectKeys, bool fastInput, int[] order)
+        => $"{ReportDirectory}/Level_{number:00}_{(collectKeys ? "keys" : "finish")}{(fastInput ? "_fast" : "")}" +
+           (order.Length > 0 ? "_order" + string.Join("", order) : "") + ".json";
 
     private static void OnState(PlayModeStateChange state)
     {
