@@ -78,12 +78,12 @@ public sealed partial class ExistingLevelBot
     private IEnumerable<Vector3> TouchPoints(Collider collider, Vector3 anchor)
     {
         var b = collider.bounds;
-        float r = player.EditorTestPadRadius * .65f;
         var candidates = new List<Vector3> { b.center };
+        foreach (float factor in new[] { .65f, .95f, .98f })
         foreach (var direction in new[] { Vector3.left, Vector3.right, Vector3.up, Vector3.down })
         {
             float extent = Mathf.Abs(direction.x) > 0 ? b.extents.x : b.extents.y;
-            var p = b.center + direction * (extent + r);
+            var p = b.center + direction * (extent + player.EditorTestPadRadius * factor);
             p.z = 0;
             candidates.Add(p);
         }
@@ -107,7 +107,7 @@ public sealed partial class ExistingLevelBot
     {
         ObservePickups();
         var watch = System.Diagnostics.Stopwatch.StartNew();
-        bool planned = PlanStance();
+        bool planned = PlanNextStance(player.padRb[movingPad].position);
         maxPlanningMilliseconds = Mathf.Max(maxPlanningMilliseconds, (float)watch.Elapsed.TotalMilliseconds);
         if (!planned) return false;
         target = Landing(stance, movingPad);

@@ -19,6 +19,7 @@ public sealed partial class ExistingLevelBot : MonoBehaviour
     public bool allowKeyTouches = true;
     public bool exitPlayModeOnFinish = true;
     public Report Result { get; private set; }
+    public DevFrameMetrics FrameMetrics { get; } = new DevFrameMetrics();
     public string reportPath;
     public string phase, objective;
     public Vector3 target;
@@ -43,7 +44,8 @@ public sealed partial class ExistingLevelBot : MonoBehaviour
     private List<Vector3> dragPath;
     private int dragIndex;
     private bool finished;
-    public float ElapsedSeconds => phase == "prepare" ? 0 : Time.time - started;
+    private bool navigationStarted;
+    public float ElapsedSeconds => navigationStarted ? Time.time - started : 0;
     public int CollectedKeys => keys != null ? keys.Count(k => k.IsCollected) : 0;
     public int TotalKeys => keys != null ? keys.Length : 0;
     private readonly List<GripRecord> trace = new List<GripRecord>();
@@ -74,6 +76,8 @@ public sealed partial class ExistingLevelBot : MonoBehaviour
         public float timeStarThreshold;
         public bool timeStarMet;
         public float maxPlanningMilliseconds, maxDragPlanningMilliseconds, preparationMilliseconds;
+        public DevFrameMetrics.Summary performance;
+        public TriggerPress[] triggerPresses;
         public Vector3 body, leftPad, rightPad, target;
         public GripRecord[] trace;
         public Vector3[] reachablePoints, goalPoints;
@@ -81,9 +85,11 @@ public sealed partial class ExistingLevelBot : MonoBehaviour
 
     private void Start()
     {
+        FrameMetrics.Reset();
         if (GameManager.Instance != null || LevelManager.Instance != null)
         { Finish(false, "Тест не изолирован от сохранений игры."); return; }
         keys = levelRoot.GetComponentsInChildren<Artifact>(true);
+        InitializeMechanisms();
         if (keyOrder.Length > 0 && (keyOrder.Length != keys.Length || keyOrder.Distinct().Count() != keys.Length || keyOrder.Any(i => i < 0 || i >= keys.Length)))
         { Finish(false, "Неверный порядок ключей."); return; }
         observedKeys = new bool[keys.Length];
@@ -109,8 +115,10 @@ public sealed partial class ExistingLevelBot : MonoBehaviour
 
     private void Update()
     {
+        FrameMetrics.Sample();
         if (finished) return;
         if (phase == "prepare") return;
+        if (navigationDirty) RefreshBounds();
         ObservePickups();
         if (player.EditorTestBroken) { Finish(false, "Бот сорвался. Это не доказательство непроходимости уровня."); return; }
         if (Time.time - started > 150) { Finish(false, "Лимит времени бота."); return; }
@@ -130,11 +138,14 @@ public sealed partial class ExistingLevelBot : MonoBehaviour
         if (phase == "plan")
         {
             if (Time.time - phaseStarted < .06f) return;
+            if (navigationDirty)
+            { phase = "prepare"; StartCoroutine(PrepareNavigation(Vector3.zero, false)); return; }
             if (win.WinValue >= 2 && (!collectKeys || keys.All(k => k.IsCollected)))
             { phase = "finish"; phaseStarted = Time.time; return; }
             if (allowKeyTouches && TryBeginKeyTouch()) return;
+            if (TryBeginTriggerTouch()) return;
             var planning = System.Diagnostics.Stopwatch.StartNew();
-            bool planned = PlanStance();
+            bool planned = PlanNextStance();
             maxPlanningMilliseconds = Mathf.Max(maxPlanningMilliseconds, (float)planning.Elapsed.TotalMilliseconds);
             if (!planned) { Finish(false, "Поиск бота не нашёл следующую опору к цели."); return; }
             half = 0;
@@ -147,6 +158,14 @@ public sealed partial class ExistingLevelBot : MonoBehaviour
             target = Landing(stance, movingPad);
             var planning = System.Diagnostics.Stopwatch.StartNew();
             dragPath = FindDragPath(player.padRb[movingPad].position, target, player.padRb[1 - movingPad].position);
+            if (dragPath == null && alternatingHands)
+            {
+                int other = 1 - movingPad;
+                var otherTarget = Landing(stance, other);
+                var otherPath = FindDragPath(player.padRb[other].position, otherTarget, player.padRb[movingPad].position);
+                if (otherPath != null)
+                { movingPad = other; target = otherTarget; dragPath = otherPath; }
+            }
             maxDragPlanningMilliseconds = Mathf.Max(maxDragPlanningMilliseconds, (float)planning.Elapsed.TotalMilliseconds);
             if (dragPath == null)
             {
@@ -161,7 +180,7 @@ public sealed partial class ExistingLevelBot : MonoBehaviour
                 requested = target, objective = objective });
             phase = "drag"; phaseStarted = Time.time; reachedAt = -1;
         }
-        if (phase == "drag" || phase == "touch")
+        if (phase == "drag" || phase == "touch" || phase == "trigger")
         {
             var pad = player.padRb[movingPad].position;
             if (fastInput && Clear(pad))
@@ -178,6 +197,11 @@ public sealed partial class ExistingLevelBot : MonoBehaviour
                     cursor = Vector3.MoveTowards(pad, player.EditorTestShoulder(movingPad), .045f);
             }
             player.EditorTestTarget = cursor;
+            if (phase == "trigger")
+            {
+                UpdateTriggerTouch();
+                return;
+            }
             if (phase == "touch")
             {
                 if (keys[touchKey].IsCollected)
@@ -226,13 +250,14 @@ public sealed partial class ExistingLevelBot : MonoBehaviour
         solidBounds = obstacles.Where(c => c != null && c.enabled && c.gameObject.activeInHierarchy).Select(c => c.bounds).ToArray();
     }
 
-    private IEnumerator PrepareNavigation(Vector3 spawn)
+    private IEnumerator PrepareNavigation(Vector3 spawn, bool initial = true)
     {
         yield return null;
         var total = System.Diagnostics.Stopwatch.StartNew();
         var slice = System.Diagnostics.Stopwatch.StartNew();
         RefreshBounds();
-        if (levelRoot.GetComponentsInChildren<DisappearingPlatform>(true).Length == 0)
+        navigationDirty = false;
+        cachedLandings.Clear(); edgeClearance.Clear(); rejectedEdges.Clear();
         {
             navigationPoints = Holds();
             navigationGraph = new List<NavEdge>[navigationPoints.Count];
@@ -243,7 +268,8 @@ public sealed partial class ExistingLevelBot : MonoBehaviour
                 var landings = new[] { Landing(navigationPoints[i], 0), Landing(navigationPoints[i], 1) };
                 cachedLandings[navigationPoints[i]] = landings;
                 navigationKeys[i] = new bool[keys.Length];
-                for (int k = 0; k < keys.Length; k++)
+                CacheTriggerReach(i, navigationPoints[i]);
+                for (int k = 0; collectKeys && k < keys.Length; k++)
                 {
                     var collider = keys[k].GetComponent<Collider>();
                     navigationKeys[i][k] = collider != null && (Touches(collider, landings[0]) || Touches(collider, landings[1]) ||
@@ -260,10 +286,10 @@ public sealed partial class ExistingLevelBot : MonoBehaviour
                 }
             }
         }
-        preparationMilliseconds = (float)total.Elapsed.TotalMilliseconds;
-        player.MoveTo(spawn);
-        started = phaseStarted = Time.time;
-        phase = "start";
+        preparationMilliseconds += (float)total.Elapsed.TotalMilliseconds;
+        if (initial) { player.MoveTo(spawn); started = Time.time; navigationStarted = true; }
+        phaseStarted = Time.time;
+        phase = initial ? "start" : "plan";
     }
 
     private bool InReach(Vector3 from, Vector3 to)
@@ -279,6 +305,9 @@ public sealed partial class ExistingLevelBot : MonoBehaviour
         foreach (var surface in PlatformCollisionLogic.All)
         {
             if (surface == null || !surface.enabled || !surface.gameObject.activeInHierarchy || surface.BodyCollider == null || !surface.BodyCollider.enabled) continue;
+            // Press animated buttons with a free hand, then grip stable terrain.
+            // A transit graph cannot treat their depressing caps as static steps.
+            if (animatedButtonSurfaces != null && animatedButtonSurfaces.Contains(surface)) continue;
             var b = surface.BodyCollider.bounds;
             float width = b.size.x;
             int samples = Mathf.Max(1, Mathf.CeilToInt(width / .3f));
@@ -301,12 +330,14 @@ public sealed partial class ExistingLevelBot : MonoBehaviour
         return p;
     }
 
-    private bool PlanStance()
+    private bool PlanStance(Vector3? contact = null)
     {
         replans++;
         if (navigationGraph == null) { RefreshBounds(); edgeClearance.Clear(); }
         previousStance = (alternatingHands && lastMovedPad >= 0 ? player.padRb[lastMovedPad].position :
             (player.padRb[0].position + player.padRb[1].position) * .5f) + Vector3.up * .04f;
+        if (contact.HasValue && navigationPoints != null && navigationPoints.Any(p => Vector3.Distance(p, contact.Value) < .35f))
+            previousStance = contact.Value;
         if (!Clear(previousStance)) previousStance = (player.padRb[0].position.y >= player.padRb[1].position.y ? player.padRb[0].position : player.padRb[1].position) + Vector3.up * .04f;
         var nodes = navigationPoints != null ? new List<Vector3>(navigationPoints) : Holds();
         availableHolds = nodes.Count;
@@ -383,10 +414,11 @@ public sealed partial class ExistingLevelBot : MonoBehaviour
         return true;
     }
 
-    private bool Touches(Collider collider, Vector3 p) => (collider.ClosestPoint(p) - p).magnitude < player.EditorTestPadRadius * .9f;
+    private bool Touches(Collider collider, Vector3 p) => (collider.ClosestPoint(p) - p).magnitude < player.EditorTestPadRadius * .99f;
 
     private bool IsGoal(Vector3 p, int cachedIndex = -1)
     {
+        if (planForTrigger) return IsTriggerGoal(p, cachedIndex);
         if (collectKeys && keys.Any(k => !k.IsCollected))
         {
             for (int k = 0; k < keys.Length; k++)
@@ -415,23 +447,29 @@ public sealed partial class ExistingLevelBot : MonoBehaviour
 
     private List<Vector3> FindDragPath(Vector3 from, Vector3 to, Vector3 anchor, bool broadSearch = false)
     {
+        float span = player.armLength * 2 + player.shoulderOffsetX * 2 - .08f;
+        if (Vector3.Distance(to, anchor) > span || to.y - anchor.y > 1.75f || to.y - anchor.y < -1.8f) return null;
         bool needsLift = !Clear(from);
         if (needsLift)
         {
             foreach (var direction in new[] { Vector3.up, Vector3.left, Vector3.right, Vector3.down })
             {
-                var escape = from + direction * .045f;
-                if (!Clear(escape)) continue;
-                var rest = FindDragPath(escape, to, anchor, broadSearch);
-                if (rest == null) continue;
-                rest.Insert(0, escape);
-                return rest;
+                // Contact poses can sit inside the planner's inflated clearance shell,
+                // particularly when a button depresses underneath a gripping pad.
+                for (float lift = .045f; lift <= player.EditorTestPadRadius * 2 + .09f; lift += .045f)
+                {
+                    var escape = from + direction * lift;
+                    if (!Clear(escape) || !ContactEscapeClear(from, escape)) continue;
+                    var rest = FindDragPath(escape, to, anchor, broadSearch);
+                    if (rest == null) break;
+                    rest.Insert(0, escape);
+                    return rest;
+                }
             }
             return null;
         }
         if (SegmentClear(from, to)) return new List<Vector3> { to };
         const float step = .08f;
-        float span = player.armLength * 2 + player.shoulderOffsetX * 2 - .08f;
         var origin = broadSearch ? anchor - new Vector3(span, span, 0) : new Vector3(Mathf.Min(from.x, to.x) - .65f, Mathf.Min(from.y, to.y) - .65f, 0);
         int width = Mathf.CeilToInt((broadSearch ? span * 2 : Mathf.Abs(from.x - to.x) + 1.3f) / step) + 1;
         int height = Mathf.CeilToInt((broadSearch ? span * 2 : Mathf.Abs(from.y - to.y) + 1.3f) / step) + 1;
@@ -468,7 +506,7 @@ public sealed partial class ExistingLevelBot : MonoBehaviour
                 if (nx < 0 || nx >= width || ny < 0 || ny >= height) continue;
                 int next = ny * width + nx;
                 var q = point(next);
-                if (visited[next] || Vector3.Distance(q, anchor) > span) continue;
+                if (visited[next] || Vector3.Distance(q, anchor) > span || q.y - anchor.y > 1.75f || q.y - anchor.y < -1.8f) continue;
                 bool passable;
                 if (!clear.TryGetValue(next, out passable)) { passable = Clear(q); clear[next] = passable; }
                 if (!passable || !SegmentClear(p, q)) continue;
@@ -489,6 +527,28 @@ public sealed partial class ExistingLevelBot : MonoBehaviour
         for (int i = 1; i <= steps; i++) if (!Clear(Vector3.Lerp(from, to, (float)i / steps))) return false;
         return true;
     }
+
+    private bool ContactEscapeClear(Vector3 from, Vector3 to)
+    {
+        int steps = Mathf.Max(1, Mathf.CeilToInt(Vector3.Distance(from, to) / .02f));
+        foreach (var solid in solidBounds)
+        {
+            var shell = solid; shell.Expand((player.EditorTestPadRadius + .008f) * 2);
+            bool contact = shell.Contains(from);
+            float depth = contact ? ShellDepth(shell, from) : 0;
+            for (int i = 1; i <= steps; i++)
+            {
+                var point = Vector3.Lerp(from, to, (float)i / steps);
+                if (!shell.Contains(point)) continue;
+                if (!contact || ShellDepth(shell, point) > depth + .001f) return false;
+            }
+        }
+        return true;
+    }
+    private static float ShellDepth(Bounds shell, Vector3 point) => Mathf.Min(
+        Mathf.Min(point.x - shell.min.x, shell.max.x - point.x),
+        Mathf.Min(point.y - shell.min.y, shell.max.y - point.y),
+        Mathf.Min(point.z - shell.min.z, shell.max.z - point.z));
 
     private bool TransferClear(Vector3 from, Vector3 to)
     {
@@ -512,6 +572,7 @@ public sealed partial class ExistingLevelBot : MonoBehaviour
             keys = keys != null ? keys.Count(k => k.IsCollected) : 0, totalKeys = keys != null ? keys.Length : 0,
             seconds = Time.time - started, successfulGrips = successfulGrips, replans = replans,
             maxPlanningMilliseconds = maxPlanningMilliseconds, maxDragPlanningMilliseconds = maxDragPlanningMilliseconds, preparationMilliseconds = preparationMilliseconds,
+            performance = FrameMetrics.Snapshot(), triggerPresses = triggerPresses.ToArray(),
             availableHolds = availableHolds, reachableHolds = reachableHolds, goalHolds = goalHolds,
             phase = phase, objective = objective, body = player.BodyPosition,
             leftPad = player.padRb[0].position, rightPad = player.padRb[1].position, target = target, trace = trace.ToArray(),

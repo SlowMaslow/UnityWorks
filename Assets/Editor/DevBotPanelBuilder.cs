@@ -30,6 +30,12 @@ public static class DevBotPanelBuilder
             var open = Button("Open", root.transform, "DEV", new Vector2(72, 34), Vector2.zero, Teal);
             var openRect = (RectTransform)open.transform;
             openRect.anchorMin = openRect.anchorMax = openRect.pivot = Vector2.one; openRect.anchoredPosition = new Vector2(-12, -12);
+            var performance = Label("Performance", root.transform, "FPS —", new Vector2(245, 38), Vector2.zero, 14, Teal);
+            var performanceRect = (RectTransform)performance.transform;
+            performanceRect.anchorMin = performanceRect.anchorMax = performanceRect.pivot = Vector2.one;
+            performanceRect.anchoredPosition = new Vector2(-98, -10);
+            performance.alignment = TextAnchor.MiddleRight;
+            performance.gameObject.AddComponent<Outline>().effectColor = Ink;
             Label("Title", panel.transform, "DEV · ТЕСТЫ БОТА", new Vector2(270, 30), new Vector2(-20, -25), 19, Paper);
             var close = Button("Close", panel.transform, "×", new Vector2(30, 28), new Vector2(148, -25), Coral);
             Label("LevelLabel", panel.transform, "УРОВЕНЬ", new Vector2(320, 20), new Vector2(0, -57), 12, Teal);
@@ -56,6 +62,7 @@ public static class DevBotPanelBuilder
             Set(view, "runButton", run); Set(view, "compareButton", compare); Set(view, "batchButton", batch);
             Set(view, "stopButton", stop); Set(view, "reportsButton", reports); Set(view, "levelDropdown", levels);
             Set(view, "modeDropdown", mode); Set(view, "fastToggle", toggle); Set(view, "noteText", note); Set(view, "statusText", status);
+            Set(view, "performanceText", performance);
             panel.gameObject.SetActive(false);
             PrefabUtility.SaveAsPrefabAsset(root, ExistingLevelDevTools.PrefabPath);
         }

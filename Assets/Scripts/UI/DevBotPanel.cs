@@ -27,13 +27,14 @@ public sealed class DevBotPanel : MonoBehaviour
     [SerializeField] private Button openButton, closeButton, runButton, compareButton, batchButton, stopButton, reportsButton;
     [SerializeField] private Dropdown levelDropdown, modeDropdown;
     [SerializeField] private Toggle fastToggle;
-    [SerializeField] private Text noteText, statusText;
+    [SerializeField] private Text noteText, statusText, performanceText;
+    private readonly DevFrameMetrics frames = new DevFrameMetrics(false);
     private LevelEntry[] levels = Array.Empty<LevelEntry>();
     private ExistingLevelBot bot;
     private float refreshAt;
     private bool initialized;
     private static DevBotPanel instance;
-    private void OnEnable() { if (Application.isPlaying) instance = this; }
+    private void OnEnable() { if (Application.isPlaying) { instance = this; frames.Reset(); } }
     private void OnDestroy() { if (instance == this) instance = null; }
     public static bool BlocksPointer(Vector2 point)
     {
@@ -73,6 +74,7 @@ public sealed class DevBotPanel : MonoBehaviour
 
     private void Update()
     {
+        frames.Sample();
         if (Input.GetKeyDown(KeyCode.F8)) Expand(!panel.activeSelf);
         if (Time.unscaledTime < refreshAt) return;
         refreshAt = Time.unscaledTime + .25f;
@@ -83,6 +85,13 @@ public sealed class DevBotPanel : MonoBehaviour
     {
         if (!initialized || levels.Length == 0) return;
         if (bot == null) bot = FindFirstObjectByType<ExistingLevelBot>();
+        if (performanceText != null)
+        {
+            var metrics = bot != null ? bot.FrameMetrics : frames;
+            performanceText.text = $"FPS {metrics.Fps:F0} · {metrics.FrameMilliseconds:F1} мс\n" +
+                $"Пик {metrics.WindowWorstMilliseconds:F1} мс · макс. {metrics.WorstMilliseconds:F1}";
+            performanceText.color = metrics.WindowWorstMilliseconds > 50 ? new Color32(255, 123, 119, 255) : new Color32(84, 214, 194, 255);
+        }
         bool busy = Busy?.Invoke() ?? bot != null;
         var entry = levels[levelDropdown.value];
         runButton.interactable = batchButton.interactable = !busy;
@@ -107,6 +116,7 @@ public sealed class DevBotPanel : MonoBehaviour
             case "plan": case "next": return "Поиск следующей опоры";
             case "touch": return "Сбор ключа";
             case "finish": return "Финишный отсчёт";
+            case "trigger": return "Нажатие кнопки";
             default: return "Движение";
         }
     }
