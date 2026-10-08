@@ -1,0 +1,501 @@
+#if UNITY_EDITOR
+using System;
+using System.IO;
+using System.Linq;
+using System.Collections.Generic;
+using System.Collections;
+using UnityEngine;
+
+// Supplies input to the real controller. No route is authored into the level.
+public sealed class ExistingLevelBot : MonoBehaviour
+{
+    public ClimbController player;
+    public GameObject levelRoot;
+    public int levelNumber;
+    public bool collectKeys = true;
+    public bool fastInput;
+    public bool alternatingHands = true;
+    public string reportPath;
+    public string phase, objective;
+    public Vector3 target;
+    public int successfulGrips, replans;
+    public int availableHolds, reachableHolds, goalHolds;
+    public float maxPlanningMilliseconds, maxDragPlanningMilliseconds, preparationMilliseconds;
+    private Artifact[] keys;
+    private Collider finishCollider;
+    private WinScript win;
+    private Collider[] obstacles;
+    private Bounds[] solidBounds;
+    private List<Vector3> navigationPoints;
+    private List<NavEdge>[] navigationGraph;
+    private bool[][] navigationKeys;
+    private bool[] navigationFinish;
+    private readonly Dictionary<Vector3, Vector3[]> cachedLandings = new Dictionary<Vector3, Vector3[]>();
+    private struct NavEdge { public int index; public float cost; }
+    private float started, phaseStarted, reachedAt = -1;
+    private int movingPad = -1, half;
+    private int lastMovedPad = -1;
+    private Vector3 stance;
+    private List<Vector3> dragPath;
+    private int dragIndex;
+    private bool finished;
+    private readonly List<GripRecord> trace = new List<GripRecord>();
+    private readonly HashSet<string> rejectedEdges = new HashSet<string>();
+    private readonly Dictionary<string, bool> edgeClearance = new Dictionary<string, bool>();
+    private Vector3 previousStance;
+    private Vector3[] reachablePoints, goalPoints;
+
+    [Serializable] public sealed class GripRecord
+    {
+        public float seconds;
+        public int pad, keys;
+        public Vector3 from, requested, actual;
+        public string objective;
+    }
+    [Serializable] public sealed class Report
+    {
+        public bool passed;
+        public bool requireAllKeys;
+        public bool fastInput;
+        public bool alternatingHands;
+        public string detail, phase, objective;
+        public int level, keys, totalKeys, successfulGrips, replans;
+        public int availableHolds, reachableHolds, goalHolds;
+        public float seconds;
+        public float timeStarThreshold;
+        public bool timeStarMet;
+        public float maxPlanningMilliseconds, maxDragPlanningMilliseconds, preparationMilliseconds;
+        public Vector3 body, leftPad, rightPad, target;
+        public GripRecord[] trace;
+        public Vector3[] reachablePoints, goalPoints;
+    }
+
+    private void Start()
+    {
+        if (GameManager.Instance != null || LevelManager.Instance != null)
+        { Finish(false, "Тест не изолирован от сохранений игры."); return; }
+        keys = levelRoot.GetComponentsInChildren<Artifact>(true);
+        var finish = levelRoot.transform.Find("Flag_finish");
+        finishCollider = finish != null ? finish.GetComponentInChildren<Collider>() : null;
+        win = player.GetComponent<WinScript>();
+        obstacles = levelRoot.GetComponentsInChildren<Collider>(true).Where(c =>
+            !c.isTrigger && (c.gameObject.layer == LayerMask.NameToLayer("Platforms") || c.gameObject.layer == LayerMask.NameToLayer("WallCollider"))).ToArray();
+        var spawn = levelRoot.transform.Find("SpawnPoint");
+        if (spawn == null || finishCollider == null) { Finish(false, "Нет спавна или финиша."); return; }
+        player.EditorTestInput = true;
+        Time.timeScale = 1;
+        player.MoveTo(spawn.position);
+        phase = "prepare";
+        StartCoroutine(PrepareNavigation(spawn.position));
+    }
+
+    private void LateUpdate()
+    {
+        if (player != null && Camera.main != null)
+            Camera.main.transform.position = new Vector3(player.BodyPosition.x, player.BodyPosition.y + 1, -9);
+    }
+
+    private void Update()
+    {
+        if (finished) return;
+        if (phase == "prepare") return;
+        if (player.EditorTestBroken) { Finish(false, "Бот сорвался. Это не доказательство непроходимости уровня."); return; }
+        if (Time.time - started > 150) { Finish(false, "Лимит времени бота."); return; }
+        if (phase == "start")
+        {
+            if (player.EditorTestGripped(0) && player.EditorTestGripped(1) && Time.time - started > .3f)
+            { phase = "plan"; phaseStarted = Time.time; }
+            else if (Time.time - started > 5) Finish(false, "Бот не получил стартовый захват.");
+            return;
+        }
+        if (phase == "finish")
+        {
+            if (win.WinValue >= 2 && !win.enabled) Finish(true, "Настоящий финишный отсчёт завершён.");
+            else if (Time.time - phaseStarted > 5) { phase = "plan"; phaseStarted = Time.time; }
+            return;
+        }
+        if (phase == "plan")
+        {
+            if (Time.time - phaseStarted < .06f) return;
+            if (win.WinValue >= 2 && (!collectKeys || keys.All(k => k.IsCollected)))
+            { phase = "finish"; phaseStarted = Time.time; return; }
+            var planning = System.Diagnostics.Stopwatch.StartNew();
+            bool planned = PlanStance();
+            maxPlanningMilliseconds = Mathf.Max(maxPlanningMilliseconds, (float)planning.Elapsed.TotalMilliseconds);
+            if (!planned) { Finish(false, "Поиск бота не нашёл следующую опору к цели."); return; }
+            half = 0;
+            phase = "next";
+        }
+        if (phase == "next")
+        {
+            int direction = stance.x >= (player.padRb[0].position.x + player.padRb[1].position.x) * .5f ? 1 : -1;
+            movingPad = alternatingHands && lastMovedPad >= 0 ? 1 - lastMovedPad : half == 0 ? (direction > 0 ? 1 : 0) : (direction > 0 ? 0 : 1);
+            target = Landing(stance, movingPad);
+            var planning = System.Diagnostics.Stopwatch.StartNew();
+            dragPath = FindDragPath(player.padRb[movingPad].position, target, player.padRb[1 - movingPad].position);
+            maxDragPlanningMilliseconds = Mathf.Max(maxDragPlanningMilliseconds, (float)planning.Elapsed.TotalMilliseconds);
+            if (dragPath == null)
+            {
+                rejectedEdges.Add(EdgeKey(previousStance, stance));
+                phase = "plan"; phaseStarted = Time.time;
+                return;
+            }
+            dragIndex = 0;
+            if (!player.EditorTestBeginDrag(movingPad, dragPath[0]))
+            { Finish(false, "Нет закреплённой второй руки."); return; }
+            trace.Add(new GripRecord { seconds = Time.time - started, pad = movingPad, from = player.padRb[movingPad].position,
+                requested = target, objective = objective });
+            phase = "drag"; phaseStarted = Time.time; reachedAt = -1;
+        }
+        if (phase == "drag")
+        {
+            var pad = player.padRb[movingPad].position;
+            if (fastInput && Clear(pad))
+                for (int next = dragPath.Count - 1; next > dragIndex; next--)
+                    if (SegmentClear(pad, dragPath[next])) { dragIndex = next; break; }
+            if (dragIndex < dragPath.Count - 1 && Vector3.Distance(pad, dragPath[dragIndex]) < .025f && SegmentClear(pad, dragPath[dragIndex + 1])) dragIndex++;
+            var cursor = dragPath[dragIndex];
+            if (fastInput)
+            {
+                float anchorExtension = Vector3.Distance(player.EditorTestShoulder(1 - movingPad), player.padRb[1 - movingPad].position) / player.armLength;
+                float movingExtension = Vector3.Distance(player.EditorTestShoulder(movingPad), pad) / player.armLength;
+                cursor = Vector3.MoveTowards(pad, cursor, anchorExtension > 1.02f ? .09f : .24f);
+                if (anchorExtension > 1.06f && movingExtension > 1.06f)
+                    cursor = Vector3.MoveTowards(pad, player.EditorTestShoulder(movingPad), .045f);
+            }
+            player.EditorTestTarget = cursor;
+            if (Vector3.Distance(pad, target) < .028f)
+            {
+                if (reachedAt < 0) reachedAt = Time.time;
+                if (Time.time - reachedAt > .08f)
+                {
+                    if (!player.EditorTestRelease(movingPad)) { Finish(false, "Пэд дошёл до цели, но захват не состоялся."); return; }
+                    successfulGrips++;
+                    lastMovedPad = movingPad;
+                    var record = trace[trace.Count - 1];
+                    record.actual = player.padRb[movingPad].position;
+                    record.keys = keys.Count(k => k.IsCollected);
+                    half++;
+                    phase = win.WinValue >= 2 && (!collectKeys || keys.All(k => k.IsCollected)) ? "finish" : alternatingHands ? "plan" : half < 2 ? "next" : "plan";
+                    phaseStarted = Time.time;
+                }
+            }
+            else reachedAt = -1;
+            if (phase == "drag" && Time.time - phaseStarted > 5)
+                Finish(false, "Пэд упёрся или не дотянулся: необходим другой перехват.");
+        }
+    }
+
+    private bool Clear(Vector3 p)
+    {
+        float radius = player.EditorTestPadRadius + .008f;
+        foreach (var b in solidBounds)
+        {
+            if (p.x > b.min.x - radius && p.x < b.max.x + radius &&
+                p.y > b.min.y - radius && p.y < b.max.y + radius &&
+                p.z > b.min.z - radius && p.z < b.max.z + radius) return false;
+        }
+        return true;
+    }
+
+    private void RefreshBounds()
+    {
+        solidBounds = obstacles.Where(c => c != null && c.enabled && c.gameObject.activeInHierarchy).Select(c => c.bounds).ToArray();
+    }
+
+    private IEnumerator PrepareNavigation(Vector3 spawn)
+    {
+        yield return null;
+        var total = System.Diagnostics.Stopwatch.StartNew();
+        var slice = System.Diagnostics.Stopwatch.StartNew();
+        RefreshBounds();
+        if (levelRoot.GetComponentsInChildren<DisappearingPlatform>(true).Length == 0)
+        {
+            navigationPoints = Holds();
+            navigationGraph = new List<NavEdge>[navigationPoints.Count];
+            navigationKeys = new bool[navigationPoints.Count][];
+            navigationFinish = new bool[navigationPoints.Count];
+            for (int i = 0; i < navigationPoints.Count; i++)
+            {
+                var landings = new[] { Landing(navigationPoints[i], 0), Landing(navigationPoints[i], 1) };
+                cachedLandings[navigationPoints[i]] = landings;
+                navigationKeys[i] = new bool[keys.Length];
+                for (int k = 0; k < keys.Length; k++)
+                {
+                    var collider = keys[k].GetComponent<Collider>();
+                    navigationKeys[i][k] = collider != null && (Touches(collider, landings[0]) || Touches(collider, landings[1]));
+                }
+                navigationFinish[i] = Touches(finishCollider, landings[0]) && Touches(finishCollider, landings[1]);
+                navigationGraph[i] = new List<NavEdge>();
+                for (int j = 0; j < navigationPoints.Count; j++)
+                {
+                    if (i != j && InReach(navigationPoints[i], navigationPoints[j]) && TransferClear(navigationPoints[i], navigationPoints[j]))
+                        navigationGraph[i].Add(new NavEdge { index = j, cost = Vector3.Distance(navigationPoints[i], navigationPoints[j]) + .3f });
+                    if (slice.Elapsed.TotalMilliseconds >= 3)
+                    { yield return null; slice.Restart(); }
+                }
+            }
+        }
+        preparationMilliseconds = (float)total.Elapsed.TotalMilliseconds;
+        player.MoveTo(spawn);
+        started = phaseStarted = Time.time;
+        phase = "start";
+    }
+
+    private bool InReach(Vector3 from, Vector3 to)
+    {
+        var delta = to - from;
+        float reach = Mathf.Min(2.15f, player.armLength * 2 + player.shoulderOffsetX * 2 - .25f);
+        return delta.magnitude <= reach && delta.y <= 1.75f && delta.y >= -1.8f && delta.magnitude >= .1f;
+    }
+
+    private List<Vector3> Holds()
+    {
+        var points = new List<Vector3>();
+        foreach (var surface in PlatformCollisionLogic.All)
+        {
+            if (surface == null || !surface.enabled || !surface.gameObject.activeInHierarchy || surface.BodyCollider == null || !surface.BodyCollider.enabled) continue;
+            var b = surface.BodyCollider.bounds;
+            float width = b.size.x;
+            int samples = Mathf.Max(1, Mathf.CeilToInt(width / .3f));
+            for (int j = 0; j <= samples; j++)
+            {
+                var p = new Vector3(Mathf.Lerp(b.min.x + .03f, b.max.x - .03f, (float)j / samples), surface.SurfaceY + player.EditorTestPadRadius + .04f, 0);
+                if (Clear(p) && Clear(Landing(p, 0)) && Clear(Landing(p, 1)) && !points.Any(q => Vector3.Distance(q, p) < .07f)) points.Add(p);
+            }
+        }
+        return points;
+    }
+
+    private Vector3 Landing(Vector3 center, int pad)
+    {
+        Vector3[] cached;
+        if (cachedLandings.TryGetValue(center, out cached)) return cached[pad];
+        var p = center + Vector3.right * (pad == 0 ? -.12f : .12f);
+        // Use the union of adjacent supports, not a tile pivot or a fixed cell grid.
+        if (!PlatformCollisionLogic.All.Any(s => s != null && Mathf.Abs(s.SurfaceY + player.EditorTestPadRadius - p.y) < .08f && s.WithinXBounds(p.x, .015f))) p.x = center.x;
+        return p;
+    }
+
+    private bool PlanStance()
+    {
+        replans++;
+        if (navigationGraph == null) { RefreshBounds(); edgeClearance.Clear(); }
+        previousStance = (alternatingHands && lastMovedPad >= 0 ? player.padRb[lastMovedPad].position :
+            (player.padRb[0].position + player.padRb[1].position) * .5f) + Vector3.up * .04f;
+        if (!Clear(previousStance)) previousStance = (player.padRb[0].position.y >= player.padRb[1].position.y ? player.padRb[0].position : player.padRb[1].position) + Vector3.up * .04f;
+        var nodes = navigationPoints != null ? new List<Vector3>(navigationPoints) : Holds();
+        availableHolds = nodes.Count;
+        goalHolds = nodes.Where((p, i) => IsGoal(p, i)).Count();
+        reachableHolds = 0;
+        nodes.Insert(0, previousStance);
+        int count = nodes.Count;
+        var distance = Enumerable.Repeat(float.PositiveInfinity, count).ToArray();
+        var previous = Enumerable.Repeat(-1, count).ToArray();
+        var visited = new bool[count];
+        distance[0] = 0;
+        int goal = -1;
+        for (int iteration = 0; iteration < count; iteration++)
+        {
+            int current = -1;
+            for (int i = 0; i < count; i++) if (!visited[i] && (current < 0 || distance[i] < distance[current])) current = i;
+            if (current < 0 || float.IsPositiveInfinity(distance[current])) break;
+            visited[current] = true;
+            reachableHolds++;
+            if (current != 0 && IsGoal(nodes[current], current - 1)) { goal = current; break; }
+            if (current == 0 && navigationGraph != null)
+            {
+                int nearest = -1;
+                float nearestDistance = .35f;
+                for (int i = 0; i < navigationPoints.Count; i++)
+                {
+                    float d = Vector3.Distance(previousStance, navigationPoints[i]);
+                    if (d < nearestDistance) { nearestDistance = d; nearest = i; }
+                }
+                if (nearest >= 0)
+                {
+                    // The hands can settle a few centimetres away from a sampled stance.
+                    // Reuse its neighbours; the actual hand trajectory is validated before dragging.
+                    foreach (var edge in navigationGraph[nearest])
+                    {
+                        int next = edge.index + 1;
+                        if (rejectedEdges.Contains(EdgeKey(nodes[0], nodes[next]))) continue;
+                        distance[next] = Vector3.Distance(nodes[0], nodes[next]) + .3f;
+                        previous[next] = 0;
+                    }
+                    continue;
+                }
+            }
+            if (current > 0 && navigationGraph != null)
+            {
+                foreach (var edge in navigationGraph[current - 1])
+                {
+                    int next = edge.index + 1;
+                    if (visited[next] || rejectedEdges.Contains(EdgeKey(nodes[current], nodes[next]))) continue;
+                    float cost = distance[current] + edge.cost;
+                    if (cost < distance[next]) { distance[next] = cost; previous[next] = current; }
+                }
+                continue;
+            }
+            for (int next = 1; next < count; next++)
+            {
+                if (visited[next] || rejectedEdges.Contains(EdgeKey(nodes[current], nodes[next]))) continue;
+                var delta = nodes[next] - nodes[current];
+                if (!InReach(nodes[current], nodes[next])) continue;
+                // Swept clearance is checked again for the actual moving hand.
+                if (!TransferClear(nodes[current], nodes[next])) continue;
+                float cost = distance[current] + delta.magnitude + .3f;
+                if (cost < distance[next]) { distance[next] = cost; previous[next] = current; }
+            }
+        }
+        if (goal < 0)
+        {
+            reachablePoints = nodes.Where((p, i) => visited[i]).ToArray();
+            goalPoints = nodes.Where((p, i) => IsGoal(p, i - 1)).ToArray();
+            return false;
+        }
+        while (previous[goal] > 0) goal = previous[goal];
+        stance = nodes[goal];
+        return true;
+    }
+
+    private bool Touches(Collider collider, Vector3 p) => (collider.ClosestPoint(p) - p).magnitude < player.EditorTestPadRadius * .9f;
+
+    private bool IsGoal(Vector3 p, int cachedIndex = -1)
+    {
+        if (collectKeys && keys.Any(k => !k.IsCollected))
+        {
+            for (int k = 0; k < keys.Length; k++)
+            {
+                var key = keys[k];
+                if (key.IsCollected) continue;
+                if (navigationKeys != null && cachedIndex >= 0)
+                {
+                    if (navigationKeys[cachedIndex][k]) { objective = "key " + key.transform.position; return true; }
+                    continue;
+                }
+                var collider = key.GetComponent<Collider>();
+                if (collider != null && (Touches(collider, Landing(p, 0)) || Touches(collider, Landing(p, 1))))
+                { objective = "key " + key.transform.position; return true; }
+            }
+            return false;
+        }
+        objective = "finish";
+        if (navigationFinish != null && cachedIndex >= 0) return navigationFinish[cachedIndex];
+        return Touches(finishCollider, Landing(p, 0)) && Touches(finishCollider, Landing(p, 1));
+    }
+
+    private static string EdgeKey(Vector3 a, Vector3 b) =>
+        Mathf.RoundToInt(a.x * 1000) + "," + Mathf.RoundToInt(a.y * 1000) + ">" + Mathf.RoundToInt(b.x * 1000) + "," + Mathf.RoundToInt(b.y * 1000);
+
+    private List<Vector3> FindDragPath(Vector3 from, Vector3 to, Vector3 anchor)
+    {
+        Vector3 lift = from + Vector3.up * .045f;
+        bool needsLift = !Clear(from);
+        if (needsLift)
+        {
+            if (!Clear(lift)) return null;
+            var rest = FindDragPath(lift, to, anchor);
+            if (rest != null) rest.Insert(0, lift);
+            return rest;
+        }
+        if (SegmentClear(from, to)) return new List<Vector3> { to };
+        const float step = .08f;
+        var origin = new Vector3(Mathf.Min(from.x, to.x) - .65f, Mathf.Min(from.y, to.y) - .65f, 0);
+        int width = Mathf.CeilToInt((Mathf.Abs(from.x - to.x) + 1.3f) / step) + 1;
+        int height = Mathf.CeilToInt((Mathf.Abs(from.y - to.y) + 1.3f) / step) + 1;
+        int total = width * height;
+        Func<int, Vector3> point = i => origin + new Vector3(i % width * step, i / width * step, 0);
+        int start = Mathf.Clamp(Mathf.RoundToInt((from.x - origin.x) / step), 0, width - 1) + Mathf.Clamp(Mathf.RoundToInt((from.y - origin.y) / step), 0, height - 1) * width;
+        var cost = Enumerable.Repeat(float.PositiveInfinity, total).ToArray();
+        var previous = Enumerable.Repeat(-1, total).ToArray();
+        var visited = new bool[total];
+        var clear = new Dictionary<int, bool>();
+        cost[start] = 0;
+        var open = new SortedSet<Tuple<float, int, int>>();
+        int sequence = 0;
+        open.Add(Tuple.Create(Vector3.Distance(from, to), start, sequence++));
+        float span = player.armLength * 2 + player.shoulderOffsetX * 2 - .08f;
+        for (int iteration = 0; iteration < total; iteration++)
+        {
+            if (open.Count == 0) break;
+            var entry = open.Min;
+            open.Remove(entry);
+            int current = entry.Item2;
+            if (visited[current]) { iteration--; continue; }
+            visited[current] = true;
+            var p = current == start ? from : point(current);
+            if (Vector3.Distance(p, to) < .3f && SegmentClear(p, to))
+            {
+                var route = new List<Vector3> { to };
+                for (int i = current; i != start && i >= 0; i = previous[i]) route.Add(point(i));
+                route.Reverse(); return route;
+            }
+            for (int y = -1; y <= 1; y++) for (int x = -1; x <= 1; x++)
+            {
+                if (x == 0 && y == 0) continue;
+                int nx = current % width + x, ny = current / width + y;
+                if (nx < 0 || nx >= width || ny < 0 || ny >= height) continue;
+                int next = ny * width + nx;
+                var q = point(next);
+                if (visited[next] || Vector3.Distance(q, anchor) > span) continue;
+                bool passable;
+                if (!clear.TryGetValue(next, out passable)) { passable = Clear(q); clear[next] = passable; }
+                if (!passable || !SegmentClear(p, q)) continue;
+                float value = cost[current] + Vector3.Distance(p, q);
+                if (value < cost[next])
+                {
+                    cost[next] = value; previous[next] = current;
+                    open.Add(Tuple.Create(value + Vector3.Distance(q, to), next, sequence++));
+                }
+            }
+        }
+        return null;
+    }
+
+    private bool SegmentClear(Vector3 from, Vector3 to)
+    {
+        int steps = Mathf.Max(1, Mathf.CeilToInt(Vector3.Distance(from, to) / .08f));
+        for (int i = 1; i <= steps; i++) if (!Clear(Vector3.Lerp(from, to, (float)i / steps))) return false;
+        return true;
+    }
+
+    private bool TransferClear(Vector3 from, Vector3 to)
+    {
+        if (SegmentClear(from, to)) return true;
+        float height = Mathf.Max(from.y, to.y) + .25f;
+        var a = new Vector3(from.x, height, 0);
+        var b = new Vector3(to.x, height, 0);
+        if (SegmentClear(from, a) && SegmentClear(a, b) && SegmentClear(b, to)) return true;
+        string key = EdgeKey(from, to);
+        bool passable;
+        if (!edgeClearance.TryGetValue(key, out passable))
+        { passable = FindDragPath(from, to, from) != null; edgeClearance[key] = passable; }
+        return passable;
+    }
+
+    private void Finish(bool passed, string detail)
+    {
+        finished = true;
+        var report = new Report { passed = passed, requireAllKeys = collectKeys, fastInput = fastInput, alternatingHands = alternatingHands, detail = detail, level = levelNumber,
+            keys = keys != null ? keys.Count(k => k.IsCollected) : 0, totalKeys = keys != null ? keys.Length : 0,
+            seconds = Time.time - started, successfulGrips = successfulGrips, replans = replans,
+            maxPlanningMilliseconds = maxPlanningMilliseconds, maxDragPlanningMilliseconds = maxDragPlanningMilliseconds, preparationMilliseconds = preparationMilliseconds,
+            availableHolds = availableHolds, reachableHolds = reachableHolds, goalHolds = goalHolds,
+            phase = phase, objective = objective, body = player.BodyPosition,
+            leftPad = player.padRb[0].position, rightPad = player.padRb[1].position, target = target, trace = trace.ToArray(),
+            reachablePoints = reachablePoints, goalPoints = goalPoints };
+        if (collectKeys && report.keys != report.totalKeys) report.passed = false;
+        var config = levelRoot.GetComponent<LevelConfig>();
+        if (config != null)
+        {
+            var timed = config.Tasks.FirstOrDefault(t => t.type == LevelConfig.StarTaskType.BeatTime);
+            report.timeStarThreshold = timed.timeThreshold;
+            report.timeStarMet = report.passed && timed.timeThreshold > 0 && report.seconds <= timed.timeThreshold;
+        }
+        File.WriteAllText(reportPath, JsonUtility.ToJson(report, true));
+        Debug.Log($"[ExistingLevelBot] Level {levelNumber:00} {(report.passed ? "PASS" : "FAIL")}: {detail} Ключи {report.keys}/{report.totalKeys}, {report.seconds:F1} сек.");
+        UnityEditor.EditorApplication.isPlaying = false;
+    }
+}
+#endif

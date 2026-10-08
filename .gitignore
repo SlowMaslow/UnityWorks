@@ -87,3 +87,5 @@ crashlytics-build.properties
 # Disposable fixture for the isolated generator playtest.
 /Assets/Editor/ReadyGeneratorPlaytest.unity
 /Assets/Editor/ReadyGeneratorPlaytest.unity.meta
+/Assets/Editor/ExistingLevelPlaytestScene.unity
+/Assets/Editor/ExistingLevelPlaytestScene.unity.meta

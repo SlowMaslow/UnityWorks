@@ -16,11 +16,11 @@ public partial class LevelEditorWindow
 
     private void DrawReadyGenerator()
     {
-        _showReadyGenerator = EditorGUILayout.Foldout(_showReadyGenerator, "МОДУЛЬНЫЙ ГЕНЕРАТОР", true);
+        _showReadyGenerator = EditorGUILayout.Foldout(_showReadyGenerator, "ЭКСПЕРИМЕНТАЛЬНЫЙ ГЕНЕРАТОР", true);
         if (!_showReadyGenerator) return;
         _readySeed = EditorGUILayout.IntField("Seed", _readySeed);
         _readyDifficulty = (ReadyLevelDifficulty)EditorGUILayout.EnumPopup("Сложность", _readyDifficulty);
-        EditorGUILayout.HelpBox("Три участка с ключами, подъёмы, временные мосты и безопасные опоры. После сборки автотест проходит уровень настоящими пэдами. Сохранение доступно после успешного теста.", MessageType.Info);
+        EditorGUILayout.HelpBox("Проверочный стенд для сборки модулей и физического автотеста. Успешный тест подтверждает только прохождение; качество маршрута и баланс времени ещё не подтверждены.", MessageType.Warning);
         using (new EditorGUI.DisabledScope(EditorApplication.isPlayingOrWillChangePlaymode || _root != null || string.IsNullOrEmpty(_levelName)))
             if (GUILayout.Button("Собрать и проверить"))
             {
