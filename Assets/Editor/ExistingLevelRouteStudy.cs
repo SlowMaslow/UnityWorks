@@ -34,6 +34,7 @@ public static class ExistingLevelRouteStudy
         new[] { 0, 1, 2 }, new[] { 0, 2, 1 }, new[] { 1, 0, 2 },
         new[] { 1, 2, 0 }, new[] { 2, 0, 1 }, new[] { 2, 1, 0 }
     };
+    public static int[][] KeyOrders => Orders.Select(o => (int[])o.Clone()).ToArray();
 
     static ExistingLevelRouteStudy()
     {
@@ -99,21 +100,9 @@ public static class ExistingLevelRouteStudy
             return;
         }
         var report = JsonUtility.FromJson<ExistingLevelBot.Report>(File.ReadAllText(reportPath));
-        study.runs.Add(report);
-        study.next++;
-        if (study.next == Orders.Length)
+        if (RecordResult(study, report))
         {
-            var best = study.runs.Where(r => r.passed).OrderBy(r => r.seconds).FirstOrDefault();
-            if (best != null) study.bestOrder = best.requestedKeyOrder;
-        }
-        if (study.next >= Orders.Length + 2 || (study.next >= Orders.Length && study.bestOrder == null))
-        {
-            study.active = false;
-            study.completed = true;
-            study.stable = study.bestOrder != null && study.runs.Skip(Orders.Length).Count() == 2 &&
-                study.runs.Skip(Orders.Length).All(r => r.passed);
-            Directory.CreateDirectory(ExistingLevelPlaytest.ReportDirectory);
-            File.WriteAllText(SummaryPath(study.level), JsonUtility.ToJson(study, true));
+            SaveSummary(study);
             SessionState.EraseString(StateKey);
             Debug.Log("[RouteStudy] Сравнение завершено. Проверенный порядок: " +
                 (study.stable ? string.Join(" → ", study.bestOrder) : "стабильный маршрут не найден") +
@@ -126,8 +115,26 @@ public static class ExistingLevelRouteStudy
     }
 
     private static void SaveState(Study study) => SessionState.SetString(StateKey, JsonUtility.ToJson(study));
+    public static bool RecordResult(Study study, ExistingLevelBot.Report report)
+    {
+        study.runs.Add(report);
+        study.next++;
+        if (study.next == Orders.Length)
+            study.bestOrder = study.runs.Where(r => r.passed).OrderBy(r => r.seconds).FirstOrDefault()?.requestedKeyOrder;
+        bool completed = study.next >= Orders.Length + 2 || (study.next >= Orders.Length && study.bestOrder == null);
+        if (!completed) return false;
+        study.active = false; study.completed = true;
+        study.stable = study.bestOrder != null && study.runs.Skip(Orders.Length).Count() == 2 &&
+            study.runs.Skip(Orders.Length).All(r => r.passed);
+        return true;
+    }
+    public static void SaveSummary(Study study)
+    {
+        Directory.CreateDirectory(ExistingLevelPlaytest.ReportDirectory);
+        File.WriteAllText(SummaryPath(study.level), JsonUtility.ToJson(study, true));
+    }
     public static string SummaryPath(int level) => $"{ExistingLevelPlaytest.ReportDirectory}/Level_{level:00}_route_study.json";
-    private static string Fingerprint(int level) => PolicyVersion + ":" +
+    public static string Fingerprint(int level) => PolicyVersion + ":" +
         AssetDatabase.GetAssetDependencyHash($"Assets/Resources/Levels/Level_{level:00}.prefab") + ":" +
         AssetDatabase.GetAssetDependencyHash("Assets/Prefabs/Player.prefab");
 }

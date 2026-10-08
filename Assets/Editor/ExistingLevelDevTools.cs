@@ -2,7 +2,6 @@ using System;
 using System.IO;
 using System.Linq;
 using UnityEditor;
-using UnityEditor.SceneManagement;
 using UnityEngine;
 using UnityEngine.EventSystems;
 using UnityEngine.SceneManagement;
@@ -13,20 +12,30 @@ public static class ExistingLevelDevTools
 {
     public const string PrefabPath = "Assets/Editor/DevBotPanel.prefab";
     private const string Prefix = "ClimbUp.DevBot.";
-    private static double resumeAfter;
+    private const string TestSceneName = "ClimbUp Dev Bot";
+    private const string RunRootName = "DevBotRun";
+    private static Job currentJob;
     private static bool creating;
     [Serializable] private sealed class Job
     {
         public int[] levels;
         public int index, originalLevel, passed, failed;
-        public bool keys, fast, compare;
-        public string phase, report, startedUtc, originalScene, startScene;
+        public bool keys, fast, compare, canceled, done, paused;
+        public float originalTimeScale;
+        public string phase, originalScene, log = "";
+        public string[] originalScenes;
+        public ExistingLevelRouteStudy.Study study;
     }
 
     static ExistingLevelDevTools()
     {
-        var pending = GetJob();
-        if (pending != null && pending.phase == "resume") LevelLoader.PendingLevel = pending.originalLevel;
+        if (!EditorApplication.isPlaying) ClearJob();
+        else if (GetJob() != null)
+        {
+            currentJob.canceled = true;
+            SaveJob(currentJob);
+            SessionState.SetString(Prefix + "Status", "Тест прерван перекомпиляцией. Возвращаемся в игру.");
+        }
         DevBotPanel.Requested += Handle;
         DevBotPanel.SettingsChanged += (level, keys, fast, expanded) =>
         {
@@ -95,16 +104,14 @@ public static class ExistingLevelDevTools
 
     private static void OnState(PlayModeStateChange state)
     {
-        if (state == PlayModeStateChange.EnteredEditMode) resumeAfter = EditorApplication.timeSinceStartup + 1.2;
-        if (state != PlayModeStateChange.EnteredPlayMode) return;
-        var job = GetJob();
-        if (job != null && job.phase == "resume")
+        if (state == PlayModeStateChange.ExitingEditMode && GetJob() == null && ExistingLevelRouteStudy.Current == null)
+            SessionState.SetBool(Prefix + "Expanded", false);
+        if (state == PlayModeStateChange.EnteredEditMode && GetJob() != null)
         {
-            LevelLoader.PendingLevel = job.originalLevel;
-            EditorSceneManager.playModeStartScene = AssetDatabase.LoadAssetAtPath<SceneAsset>(job.startScene);
-            SessionState.EraseString(Prefix + "Job");
+            SessionState.SetString(Prefix + "Status", "Play Mode остановлен. Серия тестов отменена.");
+            ClearJob();
         }
-        EnsurePanel();
+        if (state == PlayModeStateChange.EnteredPlayMode) EnsurePanel();
     }
 
     private static void Handle(DevBotPanel.Request request)
@@ -121,123 +128,182 @@ public static class ExistingLevelDevTools
             {
                 var previous = GetJob();
                 if (previous == null) { ExistingLevelRouteStudy.Cancel(); return; }
-                previous.phase = "return";
+                previous.canceled = true;
                 SaveJob(previous);
                 SessionState.SetString(Prefix + "Status", "Тест остановлен. Уже записанные отчёты сохранены.");
-                ExistingLevelRouteStudy.Cancel();
                 return;
             }
             if (GetJob() != null) return;
-            if (EditorSettings.enterPlayModeOptionsEnabled && EditorSettings.enterPlayModeOptions != EnterPlayModeOptions.None)
-                throw new InvalidOperationException("Для тестов включите обычную перезагрузку сцены и домена в Enter Play Mode Settings.");
             var levels = Levels();
             var selected = levels.FirstOrDefault(e => e.number == request.level);
             if (selected == null) throw new InvalidOperationException("Уровень не найден.");
             if (request.command == DevBotPanel.Command.Compare && selected.keys != 3)
                 throw new InvalidOperationException("Сравнение порядков рассчитано на 3 ключа.");
+            var scenes = Enumerable.Range(0, SceneManager.sceneCount).Select(SceneManager.GetSceneAt).ToArray();
+            if (scenes.Any(s => string.IsNullOrEmpty(s.path)))
+                throw new InvalidOperationException("Перед тестом сохраните открытые сцены.");
             var job = new Job { levels = request.command == DevBotPanel.Command.Batch ? levels.Select(e => e.number).ToArray() : new[] { request.level },
                 originalLevel = LevelManager.Instance != null ? LevelManager.Instance.CurrentLevelIndex : LevelLoader.PendingLevel,
                 originalScene = SceneManager.GetActiveScene().path,
-                startScene = AssetDatabase.GetAssetPath(EditorSceneManager.playModeStartScene),
+                originalScenes = scenes.Select(s => s.path).ToArray(),
+                originalTimeScale = Time.timeScale, paused = GameManager.Instance != null && GameManager.Instance.IsPaused,
                 keys = request.keys, fast = request.fast, compare = request.command == DevBotPanel.Command.Compare,
-                phase = "launch", startedUtc = DateTime.UtcNow.ToString("O") };
+                phase = "unload" };
+            if (job.compare) job.study = new ExistingLevelRouteStudy.Study { level = request.level,
+                active = true, fingerprint = ExistingLevelRouteStudy.Fingerprint(request.level) };
+            var testScene = SceneManager.CreateScene(TestSceneName);
+            SceneManager.SetActiveScene(testScene);
             SaveJob(job);
             SessionState.SetString(Prefix + "Status", "Подготовка изолированного теста…");
-            EditorApplication.isPlaying = false;
+            Time.timeScale = 1;
+            foreach (var scene in scenes) SceneManager.UnloadSceneAsync(scene);
         }
         catch (Exception e) { SessionState.SetString(Prefix + "Status", e.Message); Debug.LogWarning("[DevBot] " + e.Message); }
     }
 
     private static void Update()
     {
-        if (EditorApplication.isPlayingOrWillChangePlaymode || EditorApplication.isCompiling || EditorApplication.isUpdating ||
-            EditorApplication.timeSinceStartup < resumeAfter) return;
+        if (!EditorApplication.isPlaying || EditorApplication.isCompiling || EditorApplication.isUpdating) return;
         var job = GetJob();
-        if (job == null || job.phase == "resume") return;
+        if (job == null) return;
         try
         {
-            if (job.phase == "return") { ResumeGame(job); return; }
+            if (job.phase == "unload")
+            {
+                if (job.originalScenes.Any(p => SceneManager.GetSceneByPath(p).isLoaded)) return;
+                EnsurePanel();
+                job.phase = "launch"; SaveJob(job);
+            }
+            if (job.canceled && (job.phase == "running" || job.phase == "launch"))
+            {
+                DestroyRun(); job.phase = "cleanup"; SaveJob(job);
+            }
+            if (job.phase == "launch") { StartAttempt(job); return; }
             if (job.phase == "running")
             {
-                if (job.compare && ExistingLevelRouteStudy.Current != null) return;
-                if (!File.Exists(job.report) || (job.compare && File.GetLastWriteTimeUtc(job.report) < DateTime.Parse(job.startedUtc).ToUniversalTime()))
-                {
-                    SessionState.EraseString(Prefix + "Job");
-                    SessionState.SetString(Prefix + "Status", "Тест прерван через Stop в Unity. Серия отменена.");
-                    return;
-                }
-                if (job.compare)
-                {
-                    var study = JsonUtility.FromJson<ExistingLevelRouteStudy.Study>(File.ReadAllText(job.report));
-                    string result = study.stable ? "Проверенный порядок: " + string.Join(" → ", study.bestOrder.Select(i => i + 1)) : "Стабильный маршрут не найден";
-                    SessionState.SetString(Prefix + "Status", $"Уровень {job.levels[job.index]:00}: сравнение завершено.\n" + result);
-                }
-                else
-                {
-                    var report = JsonUtility.FromJson<ExistingLevelBot.Report>(File.ReadAllText(job.report));
-                    if (report.passed) job.passed++; else job.failed++;
-                    string result = $"{report.level:00}: {(report.passed ? "ПРОШЁЛ" : "НЕ ПРОШЁЛ")} · {report.seconds:F1} с · {report.keys}/{report.totalKeys} ключей";
-                    string log = SessionState.GetString(Prefix + "Batch", "");
-                    log += result + "\n";
-                    SessionState.SetString(Prefix + "Batch", log);
-                    SessionState.SetString(Prefix + "Status", result + "\n" + report.detail);
-                    File.WriteAllText(ExistingLevelPlaytest.ReportDirectory + "/last_dev_batch.txt", log);
-                }
-                job.index++;
-                if (job.index >= job.levels.Length)
-                {
-                    if (job.levels.Length > 1)
-                        SessionState.SetString(Prefix + "Status", $"Серия завершена: {job.levels.Length} уровней.\nПрошёл: {job.passed}, не прошёл: {job.failed}.\nПодробности — в отчётах.");
-                    ResumeGame(job); return;
-                }
-                job.phase = "launch";
+                var bot = Object.FindFirstObjectByType<ExistingLevelBot>();
+                if (bot == null) throw new InvalidOperationException("Тестовый игрок был удалён.");
+                if (bot.Result == null) return;
+                RecordResult(job, bot.Result);
+                DestroyRun(); job.phase = "cleanup"; SaveJob(job);
             }
-            if (job.index == 0) SessionState.SetString(Prefix + "Batch", "");
-            int level = job.levels[job.index];
-            job.phase = "running";
-            job.startedUtc = DateTime.UtcNow.ToString("O");
-            if (job.compare)
+            if (job.phase == "cleanup")
             {
-                job.report = ExistingLevelRouteStudy.SummaryPath(level);
-                SaveJob(job);
-                ExistingLevelRouteStudy.StartStudy(level);
+                if (RunRoot() != null) return;
+                if (job.done || job.canceled) BeginRestore(job);
+                else { job.phase = "launch"; SaveJob(job); }
+                return;
             }
-            else
+            if (job.phase == "restore-load")
             {
-                var order = job.keys && job.fast ? ExistingLevelRouteStudy.ValidatedOrder(level) : Array.Empty<int>();
-                job.report = ExistingLevelPlaytest.ReportFor(level, job.keys, job.fast, order);
+                if (job.originalScenes.Any(p => !SceneManager.GetSceneByPath(p).isLoaded)) return;
+                SceneManager.SetActiveScene(SceneManager.GetSceneByPath(job.originalScene));
+                var test = SceneManager.GetSceneByName(TestSceneName);
+                if (test.IsValid() && test.isLoaded) SceneManager.UnloadSceneAsync(test);
+                if (job.paused && GameManager.Instance != null) GameManager.Instance.SetState(GameState.Paused);
+                else Time.timeScale = job.originalTimeScale;
+                job.phase = "restore-unload";
                 SaveJob(job);
-                if (order.Length > 0) ExistingLevelPlaytest.StartLevelWithOrder(level, order);
-                else ExistingLevelPlaytest.StartLevelWithPace(level, job.keys, job.fast);
+            }
+            if (job.phase == "restore-unload" && !SceneManager.GetSceneByName(TestSceneName).isLoaded)
+            {
+                ClearJob(); EnsurePanel();
             }
         }
         catch (Exception e)
         {
             SessionState.SetString(Prefix + "Status", "Запуск не удался: " + e.Message);
-            ExistingLevelRouteStudy.Cancel();
-            ResumeGame(job);
+            job.canceled = true;
+            DestroyRun(); job.phase = "cleanup"; SaveJob(job);
             Debug.LogException(e);
         }
     }
 
-    private static void ResumeGame(Job job)
+    private static void StartAttempt(Job job)
     {
-        job.phase = "resume";
+        var scene = SceneManager.GetSceneByName(TestSceneName);
+        SceneManager.SetActiveScene(scene);
+        int level = job.levels[job.index];
+        var source = AssetDatabase.LoadAssetAtPath<GameObject>($"Assets/Resources/Levels/Level_{level:00}.prefab");
+        var playerPrefab = AssetDatabase.LoadAssetAtPath<GameObject>("Assets/Prefabs/Player.prefab");
+        if (source == null || playerPrefab == null) throw new InvalidOperationException("Уровень или Player.prefab не найден.");
+        int[] order = job.compare ? (job.study.next < 6 ? ExistingLevelRouteStudy.KeyOrders[job.study.next] : job.study.bestOrder) :
+            job.keys && job.fast ? ExistingLevelRouteStudy.ValidatedOrder(level) : Array.Empty<int>();
+        bool keys = job.compare || job.keys, fast = job.compare || job.fast;
+        string report = ExistingLevelPlaytest.PrepareReport(level, keys, fast, order);
+        var root = new GameObject(RunRootName);
+        var camera = new GameObject("BotCamera", typeof(Camera), typeof(AudioListener));
+        camera.transform.SetParent(root.transform, false); camera.tag = "MainCamera";
+        camera.transform.position = new Vector3(0, 3, -9);
+        var light = new GameObject("BotLight", typeof(Light));
+        light.transform.SetParent(root.transform, false); light.GetComponent<Light>().type = LightType.Directional;
+        var instance = Object.Instantiate(source, root.transform);
+        var player = Object.Instantiate(playerPrefab, root.transform);
+        var driver = player.AddComponent<ExistingLevelBot>();
+        driver.player = player.GetComponent<ClimbController>(); driver.levelRoot = instance;
+        driver.levelNumber = level; driver.collectKeys = keys; driver.fastInput = fast;
+        driver.keyOrder = order; driver.reportPath = report; driver.exitPlayModeOnFinish = false;
+        job.phase = "running";
         SaveJob(job);
-        if (!string.IsNullOrEmpty(job.originalScene))
-            EditorSceneManager.playModeStartScene = AssetDatabase.LoadAssetAtPath<SceneAsset>(job.originalScene);
-        EditorApplication.isPlaying = true;
+    }
+    private static void RecordResult(Job job, ExistingLevelBot.Report report)
+    {
+        if (job.compare)
+        {
+            job.done = ExistingLevelRouteStudy.RecordResult(job.study, report);
+            if (!job.done) return;
+            ExistingLevelRouteStudy.SaveSummary(job.study);
+            string result = job.study.stable ? "Проверенный порядок: " + string.Join(" → ", job.study.bestOrder.Select(i => i + 1)) : "Стабильный маршрут не найден";
+            SessionState.SetString(Prefix + "Status", $"Уровень {report.level:00}: сравнение завершено.\n" + result);
+            return;
+        }
+        if (report.passed) job.passed++; else job.failed++;
+        string row = $"{report.level:00}: {(report.passed ? "ПРОШЁЛ" : "НЕ ПРОШЁЛ")} · {report.seconds:F1} с · {report.keys}/{report.totalKeys} ключей";
+        job.log += row + "\n";
+        File.WriteAllText(ExistingLevelPlaytest.ReportDirectory + "/last_dev_batch.txt", job.log);
+        SessionState.SetString(Prefix + "Status", row + "\n" + report.detail);
+        job.done = ++job.index >= job.levels.Length;
+        if (job.done && job.levels.Length > 1)
+            SessionState.SetString(Prefix + "Status", $"Серия завершена: {job.levels.Length} уровней.\nПрошёл: {job.passed}, не прошёл: {job.failed}.\nПодробности — в отчётах.");
+    }
+    private static GameObject RunRoot()
+    {
+        var scene = SceneManager.GetSceneByName(TestSceneName);
+        return scene.IsValid() && scene.isLoaded ? scene.GetRootGameObjects().FirstOrDefault(r => r.name == RunRootName) : null;
+    }
+    private static void DestroyRun()
+    {
+        var root = RunRoot();
+        if (root != null) Object.Destroy(root);
+    }
+    private static void BeginRestore(Job job)
+    {
+        LevelLoader.PendingLevel = job.originalLevel;
+        Time.timeScale = 1;
+        job.phase = "restore-load"; SaveJob(job);
+        // The loaded scene enables its EventSystem before sceneLoaded is raised.
+        var panel = Object.FindFirstObjectByType<DevBotPanel>();
+        var ownSystem = panel != null ? panel.transform.Find("DevEventSystem") : null;
+        if (ownSystem != null) ownSystem.gameObject.SetActive(false);
+        foreach (string path in job.originalScenes)
+            if (!SceneManager.GetSceneByPath(path).isLoaded) SceneManager.LoadSceneAsync(path, LoadSceneMode.Additive);
     }
     private static Job GetJob()
     {
-        string value = SessionState.GetString(Prefix + "Job", "");
-        return string.IsNullOrEmpty(value) ? null : JsonUtility.FromJson<Job>(value);
+        if (currentJob == null)
+        {
+            string value = SessionState.GetString(Prefix + "Job", "");
+            if (!string.IsNullOrEmpty(value)) currentJob = JsonUtility.FromJson<Job>(value);
+        }
+        return currentJob;
     }
-    private static void SaveJob(Job job) => SessionState.SetString(Prefix + "Job", JsonUtility.ToJson(job));
+    private static void SaveJob(Job job) { currentJob = job; SessionState.SetString(Prefix + "Job", JsonUtility.ToJson(job)); }
+    private static void ClearJob() { currentJob = null; SessionState.EraseString(Prefix + "Job"); }
     private static string Status()
     {
         var job = GetJob();
-        var study = ExistingLevelRouteStudy.Current;
+        var study = job?.study ?? ExistingLevelRouteStudy.Current;
+        if (job != null && job.phase != "running") return job.phase.StartsWith("restore") ? "Возврат в исходную сцену…" : "Переключение теста…";
         if (study != null) return $"Сравнение маршрутов: попытка {study.next + 1}/8";
         if (job != null && job.phase == "running") return $"Серия: {job.index + 1}/{job.levels.Length} · {(job.keys ? "ключи + финиш" : "до финиша")}";
         return SessionState.GetString(Prefix + "Status", "Выберите уровень и режим. F8 — свернуть панель.");

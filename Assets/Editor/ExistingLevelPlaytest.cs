@@ -50,14 +50,7 @@ public static class ExistingLevelPlaytest
         var source = AssetDatabase.LoadAssetAtPath<GameObject>(path);
         var playerPrefab = AssetDatabase.LoadAssetAtPath<GameObject>("Assets/Prefabs/Player.prefab");
         if (source == null || playerPrefab == null) throw new InvalidOperationException("Уровень или Player.prefab не найден.");
-        Directory.CreateDirectory(ReportDirectory);
-        string report = Path.GetFullPath(ReportFor(number, collectKeys, fastInput, keyOrder));
-        if (File.Exists(report))
-        {
-            string history = Path.Combine(ReportDirectory, "History");
-            Directory.CreateDirectory(history);
-            File.Move(report, Path.Combine(history, Path.GetFileNameWithoutExtension(report) + "_" + DateTime.UtcNow.ToString("yyyyMMdd_HHmmss_fff") + ".json"));
-        }
+        string report = PrepareReport(number, collectKeys, fastInput, keyOrder);
         var previous = SceneManager.GetActiveScene();
         var fixture = EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Additive);
         try
@@ -96,6 +89,19 @@ public static class ExistingLevelPlaytest
     public static string ReportFor(int number, bool collectKeys, bool fastInput, int[] order)
         => $"{ReportDirectory}/Level_{number:00}_{(collectKeys ? "keys" : "finish")}{(fastInput ? "_fast" : "")}" +
            (order.Length > 0 ? "_order" + string.Join("", order) : "") + ".json";
+
+    public static string PrepareReport(int number, bool collectKeys, bool fastInput, int[] order)
+    {
+        Directory.CreateDirectory(ReportDirectory);
+        string report = Path.GetFullPath(ReportFor(number, collectKeys, fastInput, order));
+        if (File.Exists(report))
+        {
+            string history = Path.Combine(ReportDirectory, "History");
+            Directory.CreateDirectory(history);
+            File.Move(report, Path.Combine(history, Path.GetFileNameWithoutExtension(report) + "_" + DateTime.UtcNow.ToString("yyyyMMdd_HHmmss_fff") + ".json"));
+        }
+        return report;
+    }
 
     private static void OnState(PlayModeStateChange state)
     {

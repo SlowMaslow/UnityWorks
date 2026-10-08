@@ -17,6 +17,8 @@ public sealed partial class ExistingLevelBot : MonoBehaviour
     public bool alternatingHands = true;
     public int[] keyOrder = Array.Empty<int>();
     public bool allowKeyTouches = true;
+    public bool exitPlayModeOnFinish = true;
+    public Report Result { get; private set; }
     public string reportPath;
     public string phase, objective;
     public Vector3 target;
@@ -523,8 +525,10 @@ public sealed partial class ExistingLevelBot : MonoBehaviour
             report.timeStarMet = report.passed && timed.timeThreshold > 0 && report.seconds <= timed.timeThreshold;
         }
         File.WriteAllText(reportPath, JsonUtility.ToJson(report, true));
+        Result = report;
         Debug.Log($"[ExistingLevelBot] Level {levelNumber:00} {(report.passed ? "PASS" : "FAIL")}: {detail} Ключи {report.keys}/{report.totalKeys}, {report.seconds:F1} сек.");
-        UnityEditor.EditorApplication.isPlaying = false;
+        if (exitPlayModeOnFinish) UnityEditor.EditorApplication.isPlaying = false;
+        else enabled = false;
     }
 }
 #endif
