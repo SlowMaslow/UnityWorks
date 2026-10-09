@@ -16,7 +16,7 @@ public sealed partial class ExistingLevelBot
     private TriggerTile[] triggers;
     private DisappearingPlatform[] groups;
     private bool[][] navigationTriggers;
-    private bool navigationDirty, planForTrigger, triggerTouched;
+    private bool navigationDirty, collisionDirty, planForTrigger, triggerTouched;
     private TriggerTile triggerGoal;
     private Dictionary<PlatformCollisionLogic, string> topologyKeys;
     private string topology;
@@ -43,7 +43,7 @@ public sealed partial class ExistingLevelBot
     {
         if (groups == null || !groups.Any(g => g.groupId == id)) return;
         string current = Topology();
-        if (current != topology) navigationDirty = true;
+        if (current != topology) { navigationDirty = true; collisionDirty = true; }
         topology = current;
     }
     private string Topology() => string.Join("|", topologyKeys.Where(pair => pair.Key != null && pair.Key.enabled)
@@ -88,11 +88,23 @@ public sealed partial class ExistingLevelBot
     private bool PlanNextStance(Vector3? contact = null)
     {
         planForTrigger = false; triggerGoal = null;
-        if (PlanStance(contact)) return true;
+        if (PlanFromHands(contact)) return true;
         planForTrigger = true;
-        bool found = PlanStance(contact);
+        bool found = PlanFromHands(contact);
         planForTrigger = false;
         return found;
+    }
+    private bool PlanFromHands(Vector3? contact)
+    {
+        if (PlanStance(contact)) return true;
+        // A wall can separate the two grips. Exhausting routes from the last
+        // moved hand does not mean the other hand cannot reposition its support.
+        for (int pad = 0; pad < 2; pad++)
+        {
+            if (!player.EditorTestGripped(pad) || Vector3.Distance(player.padRb[pad].position + Vector3.up * .04f, previousStance) < .06f) continue;
+            if (PlanStance(null, pad)) return true;
+        }
+        return false;
     }
     private bool TryBeginTriggerTouch()
     {

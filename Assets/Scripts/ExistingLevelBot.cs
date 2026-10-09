@@ -18,6 +18,7 @@ public sealed partial class ExistingLevelBot : MonoBehaviour
     public int[] keyOrder = Array.Empty<int>();
     public bool allowKeyTouches = true;
     public bool exitPlayModeOnFinish = true;
+    public float maxRunSeconds = 240;
     public Report Result { get; private set; }
     public DevFrameMetrics FrameMetrics { get; } = new DevFrameMetrics();
     public string reportPath;
@@ -26,6 +27,7 @@ public sealed partial class ExistingLevelBot : MonoBehaviour
     public int successfulGrips, replans;
     public int availableHolds, reachableHolds, goalHolds;
     public float maxPlanningMilliseconds, maxDragPlanningMilliseconds, preparationMilliseconds;
+    public float maxPreparationSliceMilliseconds;
     private Artifact[] keys;
     private Collider finishCollider;
     private WinScript win;
@@ -49,7 +51,6 @@ public sealed partial class ExistingLevelBot : MonoBehaviour
     public int CollectedKeys => keys != null ? keys.Count(k => k.IsCollected) : 0;
     public int TotalKeys => keys != null ? keys.Length : 0;
     private readonly List<GripRecord> trace = new List<GripRecord>();
-    private readonly HashSet<string> rejectedEdges = new HashSet<string>();
     private readonly Dictionary<string, bool> edgeClearance = new Dictionary<string, bool>();
     private Vector3 previousStance;
     private Vector3[] reachablePoints, goalPoints;
@@ -71,11 +72,13 @@ public sealed partial class ExistingLevelBot : MonoBehaviour
         public KeyPickup[] pickups;
         public string detail, phase, objective;
         public int level, keys, totalKeys, successfulGrips, replans;
+        public int repeatTransfersRejected;
         public int availableHolds, reachableHolds, goalHolds;
         public float seconds;
         public float timeStarThreshold;
         public bool timeStarMet;
         public float maxPlanningMilliseconds, maxDragPlanningMilliseconds, preparationMilliseconds;
+        public float maxPreparationSliceMilliseconds;
         public DevFrameMetrics.Summary performance;
         public TriggerPress[] triggerPresses;
         public Vector3 body, leftPad, rightPad, target;
@@ -118,14 +121,14 @@ public sealed partial class ExistingLevelBot : MonoBehaviour
         FrameMetrics.Sample();
         if (finished) return;
         if (phase == "prepare") return;
-        if (navigationDirty) RefreshBounds();
+        if (collisionDirty) RefreshBounds();
         ObservePickups();
         if (player.EditorTestBroken) { Finish(false, "Бот сорвался. Это не доказательство непроходимости уровня."); return; }
-        if (Time.time - started > 150) { Finish(false, "Лимит времени бота."); return; }
+        if (Time.time - started > maxRunSeconds) { Finish(false, $"Лимит времени бота ({maxRunSeconds:F0} с)."); return; }
         if (phase == "start")
         {
             if (player.EditorTestGripped(0) && player.EditorTestGripped(1) && Time.time - started > .3f)
-            { phase = "plan"; phaseStarted = Time.time; }
+            { RememberGripPose(); phase = "plan"; phaseStarted = Time.time; }
             else if (Time.time - started > 5) Finish(false, "Бот не получил стартовый захват.");
             return;
         }
@@ -157,19 +160,19 @@ public sealed partial class ExistingLevelBot : MonoBehaviour
             movingPad = alternatingHands && lastMovedPad >= 0 ? 1 - lastMovedPad : half == 0 ? (direction > 0 ? 1 : 0) : (direction > 0 ? 0 : 1);
             target = Landing(stance, movingPad);
             var planning = System.Diagnostics.Stopwatch.StartNew();
-            dragPath = FindDragPath(player.padRb[movingPad].position, target, player.padRb[1 - movingPad].position);
+            dragPath = TransferPath(movingPad, target);
             if (dragPath == null && alternatingHands)
             {
                 int other = 1 - movingPad;
                 var otherTarget = Landing(stance, other);
-                var otherPath = FindDragPath(player.padRb[other].position, otherTarget, player.padRb[movingPad].position);
+                var otherPath = TransferPath(other, otherTarget);
                 if (otherPath != null)
                 { movingPad = other; target = otherTarget; dragPath = otherPath; }
             }
             maxDragPlanningMilliseconds = Mathf.Max(maxDragPlanningMilliseconds, (float)planning.Elapsed.TotalMilliseconds);
             if (dragPath == null)
             {
-                rejectedEdges.Add(EdgeKey(previousStance, stance));
+                RejectStance(stance);
                 phase = "plan"; phaseStarted = Time.time;
                 return;
             }
@@ -219,6 +222,7 @@ public sealed partial class ExistingLevelBot : MonoBehaviour
                     if (!player.EditorTestRelease(movingPad)) { Finish(false, "Пэд дошёл до цели, но захват не состоялся."); return; }
                     successfulGrips++;
                     lastMovedPad = movingPad;
+                    RememberGripPose();
                     var record = trace[trace.Count - 1];
                     record.actual = player.padRb[movingPad].position;
                     record.keys = keys.Count(k => k.IsCollected);
@@ -235,19 +239,16 @@ public sealed partial class ExistingLevelBot : MonoBehaviour
 
     private bool Clear(Vector3 p)
     {
-        float radius = player.EditorTestPadRadius + .008f;
-        foreach (var b in solidBounds)
-        {
-            if (p.x > b.min.x - radius && p.x < b.max.x + radius &&
-                p.y > b.min.y - radius && p.y < b.max.y + radius &&
-                p.z > b.min.z - radius && p.z < b.max.z + radius) return false;
-        }
+        foreach (int i in broadCollisionRegions) if (RegionContains(collisionRegions[i], p)) return false;
+        if (collisionCells.TryGetValue(CollisionCell(p), out var list))
+            foreach (int i in list) if (RegionContains(collisionRegions[i], p)) return false;
         return true;
     }
 
     private void RefreshBounds()
     {
-        solidBounds = obstacles.Where(c => c != null && c.enabled && c.gameObject.activeInHierarchy).Select(c => c.bounds).ToArray();
+        solidBounds = MergeSolidBounds(obstacles.Where(c => c != null && c.enabled && c.gameObject.activeInHierarchy).Select(c => c.bounds).ToArray());
+        BuildCollisionIndex(); collisionDirty = false;
     }
 
     private IEnumerator PrepareNavigation(Vector3 spawn, bool initial = true)
@@ -257,7 +258,7 @@ public sealed partial class ExistingLevelBot : MonoBehaviour
         var slice = System.Diagnostics.Stopwatch.StartNew();
         RefreshBounds();
         navigationDirty = false;
-        cachedLandings.Clear(); edgeClearance.Clear(); rejectedEdges.Clear();
+        cachedLandings.Clear(); edgeClearance.Clear(); ResetTransferHistory();
         {
             navigationPoints = Holds();
             navigationGraph = new List<NavEdge>[navigationPoints.Count];
@@ -282,10 +283,11 @@ public sealed partial class ExistingLevelBot : MonoBehaviour
                     if (i != j && InReach(navigationPoints[i], navigationPoints[j]) && TransferClear(navigationPoints[i], navigationPoints[j]))
                         navigationGraph[i].Add(new NavEdge { index = j, cost = Vector3.Distance(navigationPoints[i], navigationPoints[j]) + .3f });
                     if (slice.Elapsed.TotalMilliseconds >= 3)
-                    { yield return null; slice.Restart(); }
+                    { maxPreparationSliceMilliseconds = Mathf.Max(maxPreparationSliceMilliseconds, (float)slice.Elapsed.TotalMilliseconds); yield return null; slice.Restart(); }
                 }
             }
         }
+        maxPreparationSliceMilliseconds = Mathf.Max(maxPreparationSliceMilliseconds, (float)slice.Elapsed.TotalMilliseconds);
         preparationMilliseconds += (float)total.Elapsed.TotalMilliseconds;
         if (initial) { player.MoveTo(spawn); started = Time.time; navigationStarted = true; }
         phaseStarted = Time.time;
@@ -330,12 +332,13 @@ public sealed partial class ExistingLevelBot : MonoBehaviour
         return p;
     }
 
-    private bool PlanStance(Vector3? contact = null)
+    private bool PlanStance(Vector3? contact = null, int originPad = -1)
     {
         replans++;
         if (navigationGraph == null) { RefreshBounds(); edgeClearance.Clear(); }
         previousStance = (alternatingHands && lastMovedPad >= 0 ? player.padRb[lastMovedPad].position :
             (player.padRb[0].position + player.padRb[1].position) * .5f) + Vector3.up * .04f;
+        if (originPad >= 0) previousStance = player.padRb[originPad].position + Vector3.up * .04f;
         if (contact.HasValue && navigationPoints != null && navigationPoints.Any(p => Vector3.Distance(p, contact.Value) < .35f))
             previousStance = contact.Value;
         if (!Clear(previousStance)) previousStance = (player.padRb[0].position.y >= player.padRb[1].position.y ? player.padRb[0].position : player.padRb[1].position) + Vector3.up * .04f;
@@ -374,7 +377,7 @@ public sealed partial class ExistingLevelBot : MonoBehaviour
                     foreach (var edge in navigationGraph[nearest])
                     {
                         int next = edge.index + 1;
-                        if (rejectedEdges.Contains(EdgeKey(nodes[0], nodes[next]))) continue;
+                        if (IsRejectedStance(nodes[next])) continue;
                         distance[next] = Vector3.Distance(nodes[0], nodes[next]) + .3f;
                         previous[next] = 0;
                     }
@@ -386,7 +389,7 @@ public sealed partial class ExistingLevelBot : MonoBehaviour
                 foreach (var edge in navigationGraph[current - 1])
                 {
                     int next = edge.index + 1;
-                    if (visited[next] || rejectedEdges.Contains(EdgeKey(nodes[current], nodes[next]))) continue;
+                    if (visited[next]) continue;
                     float cost = distance[current] + edge.cost;
                     if (cost < distance[next]) { distance[next] = cost; previous[next] = current; }
                 }
@@ -394,7 +397,7 @@ public sealed partial class ExistingLevelBot : MonoBehaviour
             }
             for (int next = 1; next < count; next++)
             {
-                if (visited[next] || rejectedEdges.Contains(EdgeKey(nodes[current], nodes[next]))) continue;
+                if (visited[next] || (current == 0 && IsRejectedStance(nodes[next]))) continue;
                 var delta = nodes[next] - nodes[current];
                 if (!InReach(nodes[current], nodes[next])) continue;
                 // Swept clearance is checked again for the actual moving hand.
@@ -523,9 +526,7 @@ public sealed partial class ExistingLevelBot : MonoBehaviour
 
     private bool SegmentClear(Vector3 from, Vector3 to)
     {
-        int steps = Mathf.Max(1, Mathf.CeilToInt(Vector3.Distance(from, to) / .08f));
-        for (int i = 1; i <= steps; i++) if (!Clear(Vector3.Lerp(from, to, (float)i / steps))) return false;
-        return true;
+        return IndexedSegmentClear(from, to);
     }
 
     private bool ContactEscapeClear(Vector3 from, Vector3 to)
@@ -552,16 +553,27 @@ public sealed partial class ExistingLevelBot : MonoBehaviour
 
     private bool TransferClear(Vector3 from, Vector3 to)
     {
-        if (SegmentClear(from, to)) return true;
-        float height = Mathf.Max(from.y, to.y) + .25f;
-        var a = new Vector3(from.x, height, 0);
-        var b = new Vector3(to.x, height, 0);
-        if (SegmentClear(from, a) && SegmentClear(a, b) && SegmentClear(b, to)) return true;
         string key = EdgeKey(from, to);
         bool passable;
         if (!edgeClearance.TryGetValue(key, out passable))
-        { passable = FindDragPath(from, to, from) != null; edgeClearance[key] = passable; }
+        {
+            // A centre-point path may fit around a corner while trapping the
+            // trailing arm. A graph edge must let both hands reach the new support.
+            passable = TransferOrderClear(from, to, 0) || TransferOrderClear(from, to, 1);
+            edgeClearance[key] = passable;
+        }
         return passable;
+    }
+
+    private bool TransferOrderClear(Vector3 from, Vector3 to, int first)
+    {
+        int second = 1 - first;
+        var firstFrom = Landing(from, first) - Vector3.up * .04f;
+        var secondFrom = Landing(from, second) - Vector3.up * .04f;
+        var firstTo = Landing(to, first);
+        var secondTo = Landing(to, second);
+        return FindDragPath(firstFrom, firstTo, secondFrom) != null &&
+            FindDragPath(secondFrom, secondTo, firstTo - Vector3.up * .04f) != null;
     }
 
     private void Finish(bool passed, string detail)
@@ -571,7 +583,9 @@ public sealed partial class ExistingLevelBot : MonoBehaviour
             requestedKeyOrder = keyOrder, pickups = pickups.ToArray(), detail = detail, level = levelNumber,
             keys = keys != null ? keys.Count(k => k.IsCollected) : 0, totalKeys = keys != null ? keys.Length : 0,
             seconds = Time.time - started, successfulGrips = successfulGrips, replans = replans,
+            repeatTransfersRejected = repeatTransfersRejected,
             maxPlanningMilliseconds = maxPlanningMilliseconds, maxDragPlanningMilliseconds = maxDragPlanningMilliseconds, preparationMilliseconds = preparationMilliseconds,
+            maxPreparationSliceMilliseconds = maxPreparationSliceMilliseconds,
             performance = FrameMetrics.Snapshot(), triggerPresses = triggerPresses.ToArray(),
             availableHolds = availableHolds, reachableHolds = reachableHolds, goalHolds = goalHolds,
             phase = phase, objective = objective, body = player.BodyPosition,
