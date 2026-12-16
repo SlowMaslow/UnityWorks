@@ -16,6 +16,7 @@ public sealed class DevBotPanel : MonoBehaviour
     {
         public Command command;
         public int level;
+        public int lastLevel;
         public bool keys, fast;
     }
     public static event Action<Request> Requested;
@@ -34,7 +35,13 @@ public sealed class DevBotPanel : MonoBehaviour
     private float refreshAt;
     private bool initialized;
     private static DevBotPanel instance;
-    private void OnEnable() { if (Application.isPlaying) { instance = this; frames.Reset(); } }
+    private void OnEnable()
+    {
+        if (!Application.isPlaying) return;
+        instance = this; frames.Reset();
+        BindControls();
+    }
+    private void OnDisable() { if (Application.isPlaying) UnbindControls(); }
     private void OnDestroy() { if (instance == this) instance = null; }
     public static bool BlocksPointer(Vector2 point)
     {
@@ -55,21 +62,55 @@ public sealed class DevBotPanel : MonoBehaviour
         fastToggle.SetIsOnWithoutNotify(fast);
         panel.SetActive(expanded);
         openButton.gameObject.SetActive(!expanded);
-        if (!initialized)
-        {
-            openButton.onClick.AddListener(() => Expand(true));
-            closeButton.onClick.AddListener(() => Expand(false));
-            runButton.onClick.AddListener(() => Send(Command.Run));
-            compareButton.onClick.AddListener(() => Send(Command.Compare));
-            batchButton.onClick.AddListener(() => Send(Command.Batch));
-            stopButton.onClick.AddListener(() => Send(Command.Stop));
-            reportsButton.onClick.AddListener(() => Send(Command.Reports));
-            levelDropdown.onValueChanged.AddListener(_ => SaveSettings());
-            modeDropdown.onValueChanged.AddListener(_ => SaveSettings());
-            fastToggle.onValueChanged.AddListener(_ => SaveSettings());
-            initialized = true;
-        }
+        BindControls();
+        initialized = true;
         Refresh();
+    }
+
+    private void BindControls()
+    {
+        UnbindControls();
+        openButton.onClick.AddListener(Open);
+        closeButton.onClick.AddListener(Close);
+        runButton.onClick.AddListener(Run);
+        compareButton.onClick.AddListener(Compare);
+        batchButton.onClick.AddListener(Batch);
+        stopButton.onClick.AddListener(Stop);
+        reportsButton.onClick.AddListener(Reports);
+        levelDropdown.onValueChanged.AddListener(SelectionChanged);
+        modeDropdown.onValueChanged.AddListener(SelectionChanged);
+        fastToggle.onValueChanged.AddListener(FastChanged);
+    }
+    private void UnbindControls()
+    {
+        openButton.onClick.RemoveListener(Open);
+        closeButton.onClick.RemoveListener(Close);
+        runButton.onClick.RemoveListener(Run);
+        compareButton.onClick.RemoveListener(Compare);
+        batchButton.onClick.RemoveListener(Batch);
+        stopButton.onClick.RemoveListener(Stop);
+        reportsButton.onClick.RemoveListener(Reports);
+        levelDropdown.onValueChanged.RemoveListener(SelectionChanged);
+        modeDropdown.onValueChanged.RemoveListener(SelectionChanged);
+        fastToggle.onValueChanged.RemoveListener(FastChanged);
+    }
+    private void Open() => Expand(true);
+    private void Close() => Expand(false);
+    private void Run() => Send(Command.Run);
+    private void Compare() => Send(Command.Compare);
+    private void Batch() => Send(Command.Batch);
+    private void Stop() => Send(Command.Stop);
+    private void Reports() => Send(Command.Reports);
+    private void SelectionChanged(int _) => SaveSettings();
+    private void FastChanged(bool _) => SaveSettings();
+
+    public void SelectTestSettings(int level, bool keys, bool fast)
+    {
+        int index = Array.FindIndex(levels, e => e.number == level);
+        if (index >= 0) levelDropdown.SetValueWithoutNotify(index);
+        modeDropdown.SetValueWithoutNotify(keys ? 1 : 0);
+        fastToggle.SetIsOnWithoutNotify(fast);
+        SaveSettings();
     }
 
     private void Update()
@@ -117,6 +158,13 @@ public sealed class DevBotPanel : MonoBehaviour
             case "touch": return "Сбор ключа";
             case "finish": return "Финишный отсчёт";
             case "trigger": return "Нажатие кнопки";
+            case "approach": return "Выбор положения у механизма";
+            case "mechanism-route": return "Поиск последовательности механизмов";
+            case "transfer-recovery": return "Поиск перехода для обеих рук";
+            case "button-route": return "Проверка кнопок как опор";
+            case "key-approach": return "Выбор подхода к ключу";
+            case "drop-wait": return "Спуск на нижнюю опору";
+            case "fall": return "Падение · ожидание новой опоры";
             default: return "Движение";
         }
     }

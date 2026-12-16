@@ -19,6 +19,7 @@ public static class ExistingLevelDevTools
     [Serializable] private sealed class Job
     {
         public int[] levels;
+        public int transitionFrame;
         public int index, originalLevel, passed, failed;
         public bool keys, fast, compare, canceled, done, paused;
         public float originalTimeScale;
@@ -49,6 +50,7 @@ public static class ExistingLevelDevTools
         EditorApplication.update += Update;
         EditorApplication.playModeStateChanged += OnState;
         SceneManager.sceneLoaded += (_, __) => { if (EditorApplication.isPlaying) EnsurePanel(); };
+        if (EditorApplication.isPlaying) EditorApplication.delayCall += EnsurePanel;
     }
 
     public static DevBotPanel.LevelEntry[] Levels()
@@ -74,7 +76,12 @@ public static class ExistingLevelDevTools
 
     private static void EnsurePanel()
     {
-        if (!EditorApplication.isPlaying || creating) return;
+        if (!EditorApplication.isPlaying || !EditorApplication.isPlayingOrWillChangePlaymode || creating) return;
+        var job = GetJob();
+        if (job != null && (job.phase == "unload" || job.phase == "unload-settle" &&
+            Time.frameCount <= job.transitionFrame)) return;
+        if (job != null && job.phase == "restore-load" &&
+            job.originalScenes.Any(p => !SceneManager.GetSceneByPath(p).isLoaded)) return;
         creating = true;
         try
         {
@@ -91,13 +98,31 @@ public static class ExistingLevelDevTools
                     SessionState.GetBool(Prefix + "Expanded", false));
             }
             var own = view.transform.Find("DevEventSystem");
-            bool other = Object.FindObjectsByType<EventSystem>(FindObjectsSortMode.None).Any(e => own == null || e.transform != own);
-            if (own == null && !other)
+            var other = Object.FindObjectsByType<EventSystem>(FindObjectsSortMode.None).FirstOrDefault(e =>
+                (own == null || e.transform != own) && e.isActiveAndEnabled && e.gameObject.scene.isLoaded);
+            if (other != null)
             {
-                var system = new GameObject("DevEventSystem", typeof(EventSystem), typeof(StandaloneInputModule));
-                system.transform.SetParent(view.transform, false);
+                if (own != null) own.gameObject.SetActive(false);
+                EventSystem.current = other;
             }
-            else if (own != null) own.gameObject.SetActive(!other);
+            else
+            {
+                if (own == null)
+                {
+                    var system = new GameObject("DevEventSystem");
+                    system.SetActive(false);
+                    system.transform.SetParent(view.transform, false);
+                    system.AddComponent<EventSystem>();
+                    system.AddComponent<StandaloneInputModule>();
+                    own = system.transform;
+                }
+                own.gameObject.SetActive(true);
+                var systemComponent = own.GetComponent<EventSystem>();
+                systemComponent.enabled = true;
+                own.GetComponent<StandaloneInputModule>().enabled = true;
+                systemComponent.UpdateModules();
+                EventSystem.current = systemComponent;
+            }
         }
         finally { creating = false; }
     }
@@ -142,7 +167,10 @@ public static class ExistingLevelDevTools
             var scenes = Enumerable.Range(0, SceneManager.sceneCount).Select(SceneManager.GetSceneAt).ToArray();
             if (scenes.Any(s => string.IsNullOrEmpty(s.path)))
                 throw new InvalidOperationException("Перед тестом сохраните открытые сцены.");
-            var job = new Job { levels = request.command == DevBotPanel.Command.Batch ? levels.Select(e => e.number).ToArray() : new[] { request.level },
+            var series = request.command == DevBotPanel.Command.Batch ? levels
+                .Where(e => request.lastLevel <= 0 || (e.number >= request.level && e.number <= request.lastLevel)).Select(e => e.number).ToArray() : new[] { request.level };
+            if (series.Length == 0) throw new InvalidOperationException("Нет уровней в диапазоне теста.");
+            var job = new Job { levels = series,
                 originalLevel = LevelManager.Instance != null ? LevelManager.Instance.CurrentLevelIndex : LevelLoader.PendingLevel,
                 originalScene = SceneManager.GetActiveScene().path,
                 originalScenes = scenes.Select(s => s.path).ToArray(),
@@ -161,16 +189,34 @@ public static class ExistingLevelDevTools
         catch (Exception e) { SessionState.SetString(Prefix + "Status", e.Message); Debug.LogWarning("[DevBot] " + e.Message); }
     }
 
+    public static void StartRange(int firstLevel, int lastLevel, bool keys, bool fast)
+    {
+        if (!EditorApplication.isPlaying) throw new InvalidOperationException("Запустите Play Mode перед серией тестов.");
+        if (lastLevel < firstLevel) throw new ArgumentException("Конец диапазона меньше начала.");
+        Handle(new DevBotPanel.Request { command = DevBotPanel.Command.Batch,
+            level = firstLevel, lastLevel = lastLevel, keys = keys, fast = fast });
+    }
+
     private static void Update()
     {
-        if (!EditorApplication.isPlaying || EditorApplication.isCompiling || EditorApplication.isUpdating) return;
+        if (!EditorApplication.isPlaying || !EditorApplication.isPlayingOrWillChangePlaymode ||
+            EditorApplication.isCompiling || EditorApplication.isUpdating) return;
         var job = GetJob();
+        var system = EventSystem.current;
+        if (system == null || !system.isActiveAndEnabled || system.currentInputModule == null ||
+            !system.currentInputModule.isActiveAndEnabled) EnsurePanel();
         if (job == null) return;
         try
         {
             if (job.phase == "unload")
             {
                 if (job.originalScenes.Any(p => SceneManager.GetSceneByPath(p).isLoaded)) return;
+                job.phase = "unload-settle"; job.transitionFrame = Time.frameCount;
+                SaveJob(job); return;
+            }
+            if (job.phase == "unload-settle")
+            {
+                if (Time.frameCount <= job.transitionFrame) return;
                 EnsurePanel();
                 job.phase = "launch"; SaveJob(job);
             }
@@ -221,6 +267,7 @@ public static class ExistingLevelDevTools
 
     private static void StartAttempt(Job job)
     {
+        Time.timeScale = 0;
         var scene = SceneManager.GetSceneByName(TestSceneName);
         SceneManager.SetActiveScene(scene);
         int level = job.levels[job.index];
@@ -230,6 +277,7 @@ public static class ExistingLevelDevTools
         int[] order = job.compare ? (job.study.next < 6 ? ExistingLevelRouteStudy.KeyOrders[job.study.next] : job.study.bestOrder) :
             job.keys && job.fast ? ExistingLevelRouteStudy.ValidatedOrder(level) : Array.Empty<int>();
         bool keys = job.compare || job.keys, fast = job.compare || job.fast;
+        Object.FindFirstObjectByType<DevBotPanel>()?.SelectTestSettings(level, keys, fast);
         string report = ExistingLevelPlaytest.PrepareReport(level, keys, fast, order);
         var root = new GameObject(RunRootName);
         var camera = new GameObject("BotCamera", typeof(Camera), typeof(AudioListener));
@@ -238,11 +286,13 @@ public static class ExistingLevelDevTools
         var light = new GameObject("BotLight", typeof(Light));
         light.transform.SetParent(root.transform, false); light.GetComponent<Light>().type = LightType.Directional;
         var instance = Object.Instantiate(source, root.transform);
-        var player = Object.Instantiate(playerPrefab, root.transform);
-        var driver = player.AddComponent<ExistingLevelBot>();
+        var player = Object.Instantiate(playerPrefab);
+        SceneManager.MoveGameObjectToScene(player, scene);
+        var driver = root.AddComponent<ExistingLevelBot>();
         driver.player = player.GetComponent<ClimbController>(); driver.levelRoot = instance;
         driver.levelNumber = level; driver.collectKeys = keys; driver.fastInput = fast;
         driver.keyOrder = order; driver.reportPath = report; driver.exitPlayModeOnFinish = false;
+        driver.onPreparationCanceled = () => Handle(new DevBotPanel.Request { command = DevBotPanel.Command.Stop });
         job.phase = "running";
         SaveJob(job);
     }
@@ -274,7 +324,12 @@ public static class ExistingLevelDevTools
     private static void DestroyRun()
     {
         var root = RunRoot();
-        if (root != null) Object.Destroy(root);
+        if (root != null)
+        {
+            var bot = root.GetComponent<ExistingLevelBot>();
+            if (bot != null && bot.player != null) Object.Destroy(bot.player.gameObject);
+            Object.Destroy(root);
+        }
     }
     private static void BeginRestore(Job job)
     {

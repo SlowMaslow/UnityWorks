@@ -8,6 +8,9 @@ using UnityEngine;
 /// </summary>
 public class FailCollider : MonoBehaviour
 {
+#if UNITY_EDITOR
+    public static event System.Action<ClimbController, FailCollider> EditorTestContact;
+#endif
     private void OnCollisionEnter(Collision collision) => TryFail(collision.collider);
     private void OnTriggerEnter(Collider other)        => TryFail(other);
 
@@ -15,7 +18,11 @@ public class FailCollider : MonoBehaviour
     {
         if (other == null) return;
         // Принадлежит игроку? (корень иерархии содержит ClimbController)
-        if (other.transform.root.GetComponentInChildren<ClimbController>() == null) return;
+        var player = other.transform.root.GetComponentInChildren<ClimbController>();
+        if (player == null) return;
+#if UNITY_EDITOR
+        EditorTestContact?.Invoke(player, this);
+#endif
 
         GameManager.Instance?.SetState(GameState.Fail);
     }

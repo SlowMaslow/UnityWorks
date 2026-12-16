@@ -23,11 +23,56 @@ public class TriggerTile : MonoBehaviour
 
     private float _lastFire = -999f;
     private Animator _anim;
+    private BoxCollider _pressCollider, _solidBody;
+    private Transform _cap;
+    private Vector3 _capOrigin, _pressCenter, _pressSize, _solidCenter, _solidSize;
+    private float _lastCapOffset = float.NaN;
+    public int ContactGeometryVersion { get; private set; }
 
     private void Awake()
     {
         _anim = GetComponentInParent<Animator>();
         TintByGroup();
+        InitializeContactGeometry();
+    }
+
+    private void InitializeContactGeometry()
+    {
+        _pressCollider = GetComponent<BoxCollider>();
+        var surfaces = GetComponentsInChildren<PlatformCollisionLogic>(true);
+        foreach (var surface in surfaces)
+            if (surface.dynamicSurface) { _cap = surface.transform; break; }
+        if (_pressCollider == null || _cap == null) return;
+        foreach (var candidate in GetComponentsInChildren<BoxCollider>(true))
+        {
+            if (candidate == _pressCollider || candidate.isTrigger || candidate.GetComponent<PlatformCollisionLogic>() != null) continue;
+            _solidBody = candidate; break;
+        }
+        if (_solidBody == null) return;
+        _capOrigin = transform.InverseTransformPoint(_cap.position);
+        _pressCenter = _pressCollider.center; _pressSize = _pressCollider.size;
+        _solidCenter = _solidBody.center; _solidSize = _solidBody.size;
+        SynchronizeContactGeometry();
+    }
+
+    private void LateUpdate() => SynchronizeContactGeometry();
+
+    public void SynchronizeContactGeometry()
+    {
+        if (_cap == null || _pressCollider == null || _solidBody == null) return;
+        float offset = transform.InverseTransformPoint(_cap.position).y - _capOrigin.y;
+        if (!float.IsNaN(_lastCapOffset) && Mathf.Abs(offset - _lastCapOffset) < .0001f) return;
+        _lastCapOffset = offset;
+        var displacement = transform.TransformVector(Vector3.up * offset);
+        float solidOffset = _solidBody.transform.InverseTransformVector(displacement).y;
+        var size = _solidSize; size.y = Mathf.Max(.001f, size.y + solidOffset);
+        var center = _solidCenter; center.y += (size.y - _solidSize.y) * .5f;
+        _solidBody.size = size; _solidBody.center = center;
+        // Leave enough overlap above the solid cap for a physical pad contact.
+        float skin = .04f / Mathf.Max(.0001f, transform.TransformVector(Vector3.up).magnitude);
+        _pressCollider.size = _pressSize + Vector3.up * skin;
+        _pressCollider.center = _pressCenter + Vector3.up * (offset + skin * .5f);
+        ContactGeometryVersion++;
     }
 
     /// <summary>
