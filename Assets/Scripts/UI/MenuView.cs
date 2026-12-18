@@ -5,7 +5,6 @@ using UnityEngine.UI;
 public sealed class MenuView : MonoBehaviour
 {
     public Button play, wardrobe, collection;
-    public Text progress;
     public LevelSelectController levels;
     public SkinShopController skins;
     public CollectionController collectibles;
@@ -15,10 +14,25 @@ public sealed class MenuView : MonoBehaviour
         wardrobe.onClick.AddListener(skins.Open);
         collection.onClick.AddListener(collectibles.Open);
     }
-    void Start() => Refresh();
-    void OnEnable() => Refresh();
-    void Refresh()
+    void OnEnable()
     {
-        if(progress!=null) progress.text=$"УРОВЕНЬ {SaveSystem.LastLevel:00}  /  {LevelLoader.TotalLevels:00}";
+        GameLanguage.Changed += RefreshLabels;
+        RefreshLabels();
+    }
+
+    void OnDisable() => GameLanguage.Changed -= RefreshLabels;
+
+    void RefreshLabels()
+    {
+        play.GetComponentInChildren<Text>(true).text = GameLanguage.Text("PLAY  ›", "ИГРАТЬ  ›");
+        wardrobe.GetComponentInChildren<Text>(true).text = GameLanguage.Text("WARDROBE", "ГАРДЕРОБ");
+        collection.GetComponentInChildren<Text>(true).text = GameLanguage.Text("COLLECTION", "КОЛЛЕКЦИЯ");
+    }
+
+    void Start()
+    {
+        if (!LevelLoader.ShowLevelsOnReturn) return;
+        LevelLoader.ShowLevelsOnReturn = false;
+        levels.Show();
     }
 }

@@ -15,7 +15,7 @@ public static class DesertWorldSetup
         if(catalog==null)
         {
             catalog=ScriptableObject.CreateInstance<WorldCatalog>();
-            catalog.worlds=new[]{new WorldCatalog.World {title="ЛЕСНЫЕ ВЕРШИНЫ",firstLevel=1,levelCount=12},new WorldCatalog.World {title="ПУСТЫННЫЕ РУИНЫ",firstLevel=13,levelCount=1,previewUnlocked=true}};
+            catalog.worlds=new[]{new WorldCatalog.World {title="ЛЕСНЫЕ ВЕРШИНЫ",firstLevel=1,levelCount=12},new WorldCatalog.World {title="ПУСТЫННЫЕ РУИНЫ",firstLevel=13,levelCount=1,fullVersionOnly=true,previewArt=AssetDatabase.LoadAssetAtPath<Sprite>("Assets/Art/UI/Loading/DesertArtwork.png")}};
             AssetDatabase.CreateAsset(catalog,catalogPath);
         }
         const string levelPath="Assets/Resources/Levels/Level_13.prefab";

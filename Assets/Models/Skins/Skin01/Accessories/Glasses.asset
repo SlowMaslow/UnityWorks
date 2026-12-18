@@ -13,7 +13,8 @@ MonoBehaviour:
   m_Name: Glasses
   m_EditorClassIdentifier: 
   accessoryId: accessory_glasses
-  displayName: Classic glasses
+  displayName: "\u041A\u043B\u0430\u0441\u0441\u0438\u043A\u0430"
+  englishName: Classic
   price: 0
   previewSprite: {fileID: 21300000, guid: 53d18c176c7157246bc5390f9cd163a4, type: 3}
   slot: 5

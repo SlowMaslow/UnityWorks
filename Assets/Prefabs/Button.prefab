@@ -67,6 +67,7 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: 
   dynamicSurface: 1
+  surfaceColliderOverride: {fileID: 0}
 --- !u!1 &3637045667766330495
 GameObject:
   m_ObjectHideFlags: 0
@@ -187,7 +188,15 @@ PrefabInstance:
     - target: {fileID: -7558057707339063322, guid: 376c1634ab93e534f99c416bd76150f9, type: 3}
       propertyPath: 'm_Materials.Array.data[0]'
       value: 
-      objectReference: {fileID: 2100000, guid: da59b8cf6d6bfb54c965c4e2f1ccd03d, type: 2}
+      objectReference: {fileID: 2100000, guid: 071c10c917db50a449e178c11cf227bd, type: 2}
+    - target: {fileID: -2980904946079275272, guid: 376c1634ab93e534f99c416bd76150f9, type: 3}
+      propertyPath: m_Mesh
+      value: 
+      objectReference: {fileID: 4300000, guid: 6c67c3518a7685b44b7b81b08217ed44, type: 2}
+    - target: {fileID: -2147774621354489138, guid: 376c1634ab93e534f99c416bd76150f9, type: 3}
+      propertyPath: m_Mesh
+      value: 
+      objectReference: {fileID: 4300000, guid: 4268d2904524e4e4e9d30500a994cffd, type: 2}
     - target: {fileID: 919132149155446097, guid: 376c1634ab93e534f99c416bd76150f9, type: 3}
       propertyPath: m_Name
       value: Button
@@ -195,7 +204,7 @@ PrefabInstance:
     - target: {fileID: 7485242654619041881, guid: 376c1634ab93e534f99c416bd76150f9, type: 3}
       propertyPath: 'm_Materials.Array.data[0]'
       value: 
-      objectReference: {fileID: 2100000, guid: 7faa4aef7229cfc43b470f8c253c1567, type: 2}
+      objectReference: {fileID: 2100000, guid: 071c10c917db50a449e178c11cf227bd, type: 2}
     m_RemovedComponents: []
     m_RemovedGameObjects: []
     m_AddedGameObjects:
@@ -219,6 +228,11 @@ PrefabInstance:
 --- !u!4 &1265411161259105441 stripped
 Transform:
   m_CorrespondingSourceObject: {fileID: 6304332516861120144, guid: 376c1634ab93e534f99c416bd76150f9, type: 3}
+  m_PrefabInstance: {fileID: 5112387922537632305}
+  m_PrefabAsset: {fileID: 0}
+--- !u!23 &2383025648994210408 stripped
+MeshRenderer:
+  m_CorrespondingSourceObject: {fileID: 7485242654619041881, guid: 376c1634ab93e534f99c416bd76150f9, type: 3}
   m_PrefabInstance: {fileID: 5112387922537632305}
   m_PrefabAsset: {fileID: 0}
 --- !u!4 &4717627021283767770 stripped
@@ -288,3 +302,10 @@ MonoBehaviour:
   m_EditorClassIdentifier: 
   groupId: A
   cooldown: 0.3
+  colorTarget: {fileID: 5903862000638528983}
+  indicator: {fileID: 2383025648994210408}
+--- !u!23 &5903862000638528983 stripped
+MeshRenderer:
+  m_CorrespondingSourceObject: {fileID: -7558057707339063322, guid: 376c1634ab93e534f99c416bd76150f9, type: 3}
+  m_PrefabInstance: {fileID: 5112387922537632305}
+  m_PrefabAsset: {fileID: 0}

@@ -19,8 +19,11 @@ public class Artifact : MonoBehaviour
         if (_collected) return;
         _collected = true;
 
-        VFXManager.Instance?.PlayArtifactVFX(transform.position);
-        LevelManager.Instance?.RegisterArtifact();
+        var key = GetComponentInParent<CollectibleSpin>();
+        Vector3 position = key && key.Model ? key.Model.position : transform.position;
+        VFXManager.Instance?.PlayArtifactVFX(position);
+        LevelManager.Instance?.RegisterArtifact(position, key);
+        if (key && !key.InFlight) key.FinishFlight();
         gameObject.SetActive(false);
     }
 }

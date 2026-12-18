@@ -206,8 +206,10 @@ public sealed class ClimbRagdoll : MonoBehaviour
         Active = true;
     }
 
-    internal void NotifySupport()
+    internal void NotifySupport(Vector3 point)
     {
+        if (supportTime <= 0f && !groundSolverEnabled)
+            VFXManager.Instance?.PlayLanding(point);
         supportTime = .12f;
         if (Active && settleOnContact)
             foreach (var p in parts)

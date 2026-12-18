@@ -11,12 +11,18 @@ public static class ApprovedWardrobeCatalog
     public static void Rebuild()
     {
         var db=SkinAccessoryDatabase.Instance;
-        db.accessories=new[]{"Hair","Glasses","Sunglasses"}.Select(n=>AssetDatabase.LoadAssetAtPath<SkinAccessory>(Root+"Accessories/"+n+".asset")).ToArray();
+        db.accessories=new[]{"Hair","Glasses","Sunglasses","Outerwear","TShirt","Pants","Shorts","Footwear","Sneakers","StreetCap","StreetHoodie","StreetCargo","StreetKicks",
+            "AlpineHelmet","AlpineVest","AlpinePants","AlpineBoots",
+            "ExplorerHat","ExplorerShirt","ExplorerShorts","ExplorerBoots",
+            "NinjaBand","NinjaKimono","NinjaPants","NinjaTabi",
+            "PharaohNemes","PharaohCollar","PharaohKilt","PharaohSandals",
+            "Mohawk","Curls","Slick","Quiff","Moustache","Beard","Bandage","Aviators","PixelShades","SportShades"}.Select(n=>AssetDatabase.LoadAssetAtPath<SkinAccessory>(Root+"Accessories/"+n+".asset")).ToArray();
         if(db.accessories.Any(a=>a==null)) throw new Exception("Missing approved catalog item");
         db.emptySlotPreview=null;
         db.baseSlotPreviews=new Sprite[SkinWardrobe.SlotCount];
         var instance=UnityEngine.Object.Instantiate(AssetDatabase.LoadAssetAtPath<GameObject>(Root+"Skin01.prefab"));
         var preview=new PreviewRenderUtility();
+        WardrobePreview.ConfigurePortrait(preview.camera);
         try
         {
             preview.AddSingleGO(instance);

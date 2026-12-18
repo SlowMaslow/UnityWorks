@@ -66,6 +66,8 @@ public class LevelManager : MonoBehaviour
     public static event Action<LevelResult> OnLevelCompleted;
     /// <summary>Монета собрана — передаёт текущий баланс для отображения в UI (сохранённые + за этот запуск).</summary>
     public static event Action<int>         OnCoinCollected;
+    public enum Pickup { Coin, Key }
+    public static event Action<Pickup, Vector3, PickupVisual> OnPickup;
 
     // ─── Unity ───────────────────────────────────────────────────────────────
     private void Awake()
@@ -83,6 +85,7 @@ public class LevelManager : MonoBehaviour
             OnArtifactCollected = null;
             OnLevelCompleted    = null;
             OnCoinCollected     = null;
+            OnPickup = null;
         }
     }
 
@@ -135,6 +138,7 @@ public class LevelManager : MonoBehaviour
         if (!IsRunning) return;
         if (GameManager.Instance == null || GameManager.Instance.State != GameState.Playing) return;
 
+        if (ClimbUp.Tutorial.TutorialPlayer.Active) return;
         ElapsedTime += Time.deltaTime;
         OnTimerTick?.Invoke(ElapsedTime);
     }
@@ -168,17 +172,19 @@ public class LevelManager : MonoBehaviour
         AnalyticsManager.Instance?.LevelStart(_currentLevelIndex);
     }
 
-    public void RegisterCoin()
+    public void RegisterCoin(Vector3 position, CoinSpin coin = null)
     {
         CoinsThisRun++;
         OnCoinCollected?.Invoke(SaveSystem.Coins + CoinsThisRun);
+        OnPickup?.Invoke(Pickup.Coin, position, coin);
     }
 
     /// <summary>Вызывается Artifact при касании. Не банкуется здесь — банк только при прохождении.</summary>
-    public void RegisterArtifact()
+    public void RegisterArtifact(Vector3 position, CollectibleSpin key = null)
     {
         ArtifactsCollected++;
         OnArtifactCollected?.Invoke(ArtifactsCollected, ArtifactsTotal);
+        OnPickup?.Invoke(Pickup.Key, position, key);
     }
 
     public void CompleteLevel()
@@ -186,15 +192,10 @@ public class LevelManager : MonoBehaviour
         if (!IsRunning) return;
         IsRunning = false;
 
-        int total   = LevelLoader.TotalLevels;
+        int total   = LevelLoader.CampaignLevels;
         int runMask = EvaluateTaskMask();
 
-        // Только здесь сохраняем монеты — исключает фарм без прохождения
-        SaveSystem.Coins += CoinsThisRun;
-        GameManager.Instance?.NotifyCoinsChanged();
-
-        // Мержим маску задач в рекорд; oldMask нужен для подсветки ВПЕРВЫЕ выполненных задач
-        int oldMask  = SaveSystem.MergeLevelTaskMask(_currentLevelIndex, runMask);
+        int oldMask = SaveSystem.GetLevelTaskMask(_currentLevelIndex);
         int bestMask = oldMask | runMask;
 
         SaveSystem.TrySetLevelBestTime(_currentLevelIndex, ElapsedTime);
@@ -231,6 +232,10 @@ public class LevelManager : MonoBehaviour
             secretPackJustUnlocked = packNowDone && !packWasDone
         };
 
+        if (_currentLevelIndex >= 1 && _currentLevelIndex <= total)
+            CampaignEconomy.Config.Apply(ref result);
+        SaveSystem.BankLevelReward(result);
+        GameManager.Instance?.NotifyCoinsChanged();
         GameManager.Instance?.SetState(GameState.Win);
         AnalyticsManager.Instance?.LevelComplete(result);
         OnLevelCompleted?.Invoke(result);

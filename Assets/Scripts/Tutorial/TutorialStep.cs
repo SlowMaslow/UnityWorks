@@ -24,6 +24,10 @@ namespace ClimbUp.Tutorial
 
         [TextArea(2, 4)] public string hintText;
         [TextArea(1, 3)] public string subText;
+        [TextArea(2, 4)] public string hintRu;
+        [TextArea(1, 3)] public string subRu;
+        [Tooltip("TutorialTarget IDs for the optional drag gesture")]
+        public string dragFrom, dragTo;
 
         [Tooltip("Условие завершения шага. Если null — шаг бесконечный (или используется autoAdvanceDelay).")]
         [SerializeReference, SubclassSelector] public TutorialCondition condition = new ManualAdvanceCondition();

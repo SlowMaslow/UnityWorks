@@ -13,20 +13,48 @@ public class LevelSelectController : MonoBehaviour
     [SerializeField] Button closeButton;
     [SerializeField] Button previousWorld, nextWorld;
     [SerializeField] Text worldTitle, worldPage;
+    [SerializeField] GameObject fullVersionPanel;
+    [SerializeField] Image worldArtwork;
+    [SerializeField] Button testLevelButton;
+    [SerializeField] GameObject secretPreview;
+    [SerializeField] Text starCount, secretHint;
+    [SerializeField] Image starFill;
     int worldIndex;
     WorldCatalog catalog;
     int selectedLevel;
+    void OnEnable() => GameLanguage.Changed += RefreshLanguage;
+    void OnDisable() => GameLanguage.Changed -= RefreshLanguage;
+
+    void RefreshLanguage()
+    {
+        if (!levelSelectPanel.activeInHierarchy) return;
+        RefreshWorldLabels();
+        if (detailView.gameObject.activeSelf && selectedLevel > 0) ShowDetail(selectedLevel);
+    }
+
     void Awake()
     {
         catalog=WorldCatalog.Instance;
-        if(catalog!=null)worldIndex=catalog.IndexFor(LevelLoader.PendingLevel);
+        if(testLevelButton!=null)
+        {
+            testLevelButton.gameObject.SetActive(Application.isEditor || Debug.isDebugBuild);
+            testLevelButton.onClick.AddListener(() =>
+            {
+                if ((Application.isEditor || Debug.isDebugBuild) && catalog && worldIndex < catalog.worlds.Length && catalog.worlds[worldIndex].fullVersionOnly)
+                    LoadLevel(catalog.worlds[worldIndex].firstLevel);
+            });
+        }
+        if(catalog!=null)worldIndex=Mathf.Clamp(catalog.IndexFor(LevelLoader.PendingLevel),0,Mathf.Max(0,catalog.VisibleWorlds-1));
         if(previousWorld!=null)previousWorld.onClick.AddListener(()=>ChangeWorld(-1));
         if(nextWorld!=null)nextWorld.onClick.AddListener(()=>ChangeWorld(1));
         levelSelectPanel.SetActive(false);
         detailView.gameObject.SetActive(false);
         closeButton.onClick.AddListener(Hide);
-        detailView.closeButton.onClick.AddListener(()=>detailView.gameObject.SetActive(false));
-        detailView.playButton.onClick.AddListener(()=>LoadLevel(selectedLevel));
+        detailView.closeButton.onClick.AddListener(()=>ArcadeWindow.Close(detailView.gameObject));
+        detailView.playButton.onClick.AddListener(()=>
+        {
+            if(selectedLevel > 0 && selectedLevel <= LevelLoader.LastCampaignLevel) LoadLevel(selectedLevel);
+        });
     }
     public void Show()
     {
@@ -36,33 +64,69 @@ public class LevelSelectController : MonoBehaviour
     public void ChangeWorld(int delta)
     {
         if(catalog==null || detailView.gameObject.activeSelf)return;
-        int next=Mathf.Clamp(worldIndex+delta,0,catalog.worlds.Length-1);
+        int next=Mathf.Clamp(worldIndex+delta,0,Mathf.Max(0,catalog.VisibleWorlds-1));
         if(next==worldIndex)return;
         worldIndex=next;RefreshWorld();
     }
+    void RefreshWorldLabels()
+    {
+        var world=catalog && worldIndex < catalog.worlds.Length ? catalog.worlds[worldIndex] : null;
+        bool secret = catalog && worldIndex == catalog.VisibleWorlds - 1;
+        bool volcano = catalog && world == null && !secret;
+        if(worldTitle!=null)worldTitle.text=secret ? GameLanguage.Text("SECRET WORLD","СЕКРЕТНЫЙ МИР") : volcano ? GameLanguage.Text("VOLCANO","ВУЛКАН") : world!=null?world.LocalizedTitle:GameLanguage.Text("SELECT LEVEL","ВЫБЕРИ УРОВЕНЬ");
+        if(worldPage!=null)worldPage.text=GameLanguage.Text("WORLD ", "МИР ")+$"{worldIndex+1} / {(catalog!=null?catalog.VisibleWorlds:1)}";
+        if (secret && secretPreview)
+            secretHint.text = catalog.EarnedStars >= Mathf.Max(1, catalog.secretStars)
+                ? GameLanguage.Text("All stars collected!", "Все звёзды собраны!")
+                : GameLanguage.Text("Collect every star in World 1", "Собери все звёзды первого мира");
+    }
+
     void RefreshWorld()
     {
-        var world=catalog!=null && catalog.worlds.Length>0 ? catalog.worlds[worldIndex] : null;
+        RefreshWorldLabels();
+        var world=catalog && worldIndex < catalog.worlds.Length ? catalog.worlds[worldIndex] : null;
+        bool secret = catalog && worldIndex == catalog.VisibleWorlds - 1;
+        bool volcano = catalog && world == null && !secret;
         int first=world!=null?world.firstLevel:1;
-        int count=world!=null?world.levelCount:LevelLoader.TotalLevels;
-        if(worldTitle!=null)worldTitle.text=world!=null?world.title:"ВЫБЕРИ УРОВЕНЬ";
-        if(worldPage!=null)worldPage.text=$"МИР {worldIndex+1} / {(catalog!=null?catalog.worlds.Length:1)}"+(world!=null && world.previewUnlocked?"  •  ТЕСТОВЫЙ УРОВЕНЬ":"");
+        int count=world!=null?world.levelCount:catalog?0:LevelLoader.TotalLevels;
         if(previousWorld!=null)previousWorld.interactable=worldIndex>0;
-        if(nextWorld!=null)nextWorld.interactable=catalog!=null && worldIndex<catalog.worlds.Length-1;
+        if(nextWorld!=null)nextWorld.interactable=catalog!=null && worldIndex<catalog.VisibleWorlds-1;
+        bool preview=secret || volcano || (world!=null && world.fullVersionOnly);
+        if(testLevelButton) testLevelButton.gameObject.SetActive(world != null && preview && (Application.isEditor || Debug.isDebugBuild));
+        selectedLevel=0;
+        cardContainer.gameObject.SetActive(!preview);
+        if(fullVersionPanel!=null)fullVersionPanel.SetActive(preview);
+        if(worldArtwork!=null)
+        {
+            worldArtwork.sprite=secret ? catalog.secretArt : volcano ? catalog.volcanoArt : preview && world!=null ? world.previewArt : null;
+            worldArtwork.enabled=worldArtwork.sprite!=null;
+        }
+        if (secretPreview) secretPreview.SetActive(secret);
+        if (secret && secretPreview)
+        {
+            int stars = catalog.EarnedStars;
+            int goal = Mathf.Max(1, catalog.secretStars);
+            starCount.text = $"{stars} / {goal}";
+            float fraction = Mathf.Clamp01((float)stars / goal);
+            starFill.rectTransform.anchorMax = new Vector2(fraction, 1f);
+            starFill.enabled = fraction > 0;
+        }
+        if(preview)return;
         foreach(Transform child in cardContainer){child.gameObject.SetActive(false);Destroy(child.gameObject);}
         for(int i=first;i<first+count;i++)
         {
             int level=i;
             var card=Instantiate(cardTemplate,cardContainer);
             card.gameObject.SetActive(true);
-            card.Bind(level,level<=SaveSystem.LastLevel || (world!=null && world.previewUnlocked),SaveSystem.GetLevelStars(level),()=>ShowDetail(level));
+            card.Bind(level,level<=SaveSystem.LastLevel && (level==1 || SaveSystem.IsTutorialDone),SaveSystem.GetLevelStars(level),()=>ShowDetail(level));
             card.number.text=(level-first+1).ToString("00");
+            card.GetComponent<ArcadeButtonMotion>()?.Reveal(level-first);
         }
     }
     public void Hide()
     {
         detailView.gameObject.SetActive(false);
-        levelSelectPanel.SetActive(false);
+        ArcadeWindow.Close(levelSelectPanel);
     }
     void ShowDetail(int level)
     {
@@ -70,11 +134,11 @@ public class LevelSelectController : MonoBehaviour
         detailView.gameObject.SetActive(true);
         detailView.transform.SetAsLastSibling();
         var world=catalog!=null?catalog.worlds[worldIndex]:null;
-        detailView.title.text=world!=null?$"{world.title} · {level-world.firstLevel+1:00}":$"УРОВЕНЬ {level:00}";
+        detailView.title.text=world!=null?$"{world.LocalizedTitle} · {level-world.firstLevel+1:00}":GameLanguage.Text("LEVEL ", "УРОВЕНЬ ")+level.ToString("00");
         int stars=SaveSystem.GetLevelStars(level);
         for(int i=0;i<detailView.stars.Length;i++)
             detailView.stars[i].color=i<stars ? Color.white : new Color(.3f,.4f,.56f,.6f);
-        foreach(Transform child in detailView.taskContainer) Destroy(child.gameObject);
+        foreach(Transform child in detailView.taskContainer) { child.gameObject.SetActive(false); Destroy(child.gameObject); }
         int mask=SaveSystem.GetLevelTaskMask(level);
         var prefab=Resources.Load<GameObject>($"{LevelLoader.ResourcesPath}/{LevelLoader.PrefabName(level)}");
         var cfg=prefab!=null ? prefab.GetComponentInChildren<LevelConfig>(true) : null;

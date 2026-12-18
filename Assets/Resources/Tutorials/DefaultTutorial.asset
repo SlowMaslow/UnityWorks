@@ -13,14 +13,15 @@ MonoBehaviour:
   m_Name: DefaultTutorial
   m_EditorClassIdentifier: 
   completeFlag: TutorialDone
-  additionalCompleteFlags:
-  - TutorialPastTroll
+  additionalCompleteFlags: []
   steps:
-  - id: drag_red
-    hintText: 'DRAG THE
-
-      BLUE PAD!'
-    subText: 
+  - id: drag_blue
+    hintText: "DRAG THE BLUE PAD"
+    subText: "Keep holding it."
+    hintRu: "ПОТЯНИ СИНИЙ ПЭД"
+    subRu: "Пока не отпускай."
+    dragFrom: "blue_pad"
+    dragTo: "zone_1"
     condition:
       rid: 7932376582882853240
     autoAdvanceDelay: 0
@@ -33,10 +34,12 @@ MonoBehaviour:
     skipIfFlagSet: TutorialTrollTriggered
     stopAfterComplete: 0
   - id: place_blue
-    hintText: 'PLACE IT IN
-
-      THE ZONE!'
-    subText: 
+    hintText: "MOVE TO THE BLUE RING"
+    subText: "Release on the ledge."
+    hintRu: "ВЕДИ ПЭД В СИНИЙ КРУГ"
+    subRu: "Отпусти его на уступе."
+    dragFrom: "blue_pad"
+    dragTo: "zone_1"
     condition:
       rid: 7932376582882853241
     autoAdvanceDelay: 0
@@ -51,10 +54,12 @@ MonoBehaviour:
     skipIfFlagSet: TutorialTrollTriggered
     stopAfterComplete: 0
   - id: drag_red
-    hintText: 'NOW DRAG THE
-
-      RED PAD!'
-    subText: 
+    hintText: "DRAG THE RED PAD"
+    subText: "Keep the blue pad in place."
+    hintRu: "ПОТЯНИ КРАСНЫЙ ПЭД"
+    subRu: "Синий оставь на опоре."
+    dragFrom: "red_pad"
+    dragTo: "zone_2"
     condition:
       rid: 7932376582882853242
     autoAdvanceDelay: 0
@@ -67,10 +72,12 @@ MonoBehaviour:
     skipIfFlagSet: TutorialTrollTriggered
     stopAfterComplete: 0
   - id: place_red
-    hintText: 'PLACE IT IN
-
-      THE ZONE!'
-    subText: 
+    hintText: "MOVE TO THE RED RING"
+    subText: "Release on the ledge."
+    hintRu: "ВЕДИ ПЭД В КРАСНЫЙ КРУГ"
+    subRu: "Отпусти его на уступе."
+    dragFrom: "red_pad"
+    dragTo: "zone_2"
     condition:
       rid: 7932376582882853243
     autoAdvanceDelay: 0
@@ -85,17 +92,17 @@ MonoBehaviour:
     skipIfFlagSet: TutorialTrollTriggered
     stopAfterComplete: 0
   - id: troll
-    hintText: 'LAST LESSON!
-
-      DRAG TO THE ZONE!'
-    subText: 
+    hintText: "REACH FOR THE FAR RING"
+    subText: "Try it with the blue pad."
+    hintRu: "ДОТЯНИСЬ ДО ДАЛЬНЕГО КРУГА"
+    subRu: "Попробуй синим пэдом."
+    dragFrom: "blue_pad"
+    dragTo: "zone_3"
     condition:
       rid: 7932376582882853244
     autoAdvanceDelay: 0
     highlights:
     - targetId: blue_pad
-      color: {r: 1, g: 0.85, b: 0.1, a: 1}
-    - targetId: red_pad
       color: {r: 1, g: 0.85, b: 0.1, a: 1}
     - targetId: zone_3
       color: {r: 1, g: 0.25, b: 0.25, a: 0.55}
@@ -105,32 +112,29 @@ MonoBehaviour:
     skipIfFlagSet: TutorialTrollTriggered
     stopAfterComplete: 1
   - id: troll_result
-    hintText: 'HA-HA! DON''T
-
-      STRETCH TOO MUCH!'
-    subText: 
+    hintText: "TOO FAR!"
+    subText: "Take shorter steps to keep your grip."
+    hintRu: "СЛИШКОМ ДАЛЕКО!"
+    subRu: "Делай шаги короче, чтобы не сорваться."
     condition:
       rid: 7932376582882853245
-    autoAdvanceDelay: 4
+    autoAdvanceDelay: 3.2
     highlights: []
     actions:
     - rid: 7932376582882853423
     - rid: 980374739879985427
-    setFlagOnEnter: TutorialPastTroll
+    setFlagOnEnter:
     setFlagOnComplete: 
     skipIfFlagSet: 
     stopAfterComplete: 0
   - id: info_key
-    hintText: 'COLLECT ALL 3 KEYS
-
-      ON EACH LEVEL TO UNLOCK
-
-      SECRET LEVEL
-      PACK!'
-    subText: 
+    hintText: "KEYS REVEAL THE PICTURE"
+    subText: "Find all three for a star."
+    hintRu: "КЛЮЧИ ОТКРЫВАЮТ КАРТИНКУ"
+    subRu: "Собери все три, чтобы получить звезду."
     condition:
       rid: 7932376582882853246
-    autoAdvanceDelay: 4
+    autoAdvanceDelay: 3.2
     highlights: []
     actions:
     - rid: 7932376582882853424
@@ -140,13 +144,13 @@ MonoBehaviour:
     skipIfFlagSet: 
     stopAfterComplete: 0
   - id: info_coin
-    hintText: 'COLLECT COINS TO
-
-      GET NEW SKINS!'
-    subText: 
+    hintText: "COLLECT COINS"
+    subText: "Spend them on outfits."
+    hintRu: "СОБИРАЙ МОНЕТЫ"
+    subRu: "Покупай одежду в гардеробе."
     condition:
       rid: 7932376582882853247
-    autoAdvanceDelay: 4
+    autoAdvanceDelay: 3.2
     highlights: []
     actions:
     - rid: 7932376582882853425
@@ -156,29 +160,32 @@ MonoBehaviour:
     skipIfFlagSet: 
     stopAfterComplete: 0
   - id: info_finish
-    hintText: 'CLIMB UP TO
-
-      THE FINISH LINE'
-    subText: 
+    hintText: "HOLD BOTH PADS AT THE FLAG"
+    subText: "Wait for the countdown."
+    hintRu: "ОБА ПЭДА К ФЛАГУ"
+    subRu: "Дождись конца отсчёта."
     condition:
       rid: 7932376582882853557
-    autoAdvanceDelay: 4
+    autoAdvanceDelay: 3.2
     highlights: []
     actions:
+    - rid: 920000000000001000
     - rid: 7932376582882853558
     setFlagOnEnter: 
     setFlagOnComplete: 
     skipIfFlagSet: 
     stopAfterComplete: 0
   - id: info_goodluck
-    hintText: GOOD LUCK!
-    subText: 
+    hintText: "YOUR TURN!"
+    subText: "Alternate pads to climb."
+    hintRu: "ТВОЯ ОЧЕРЕДЬ!"
+    subRu: "Переставляй пэды по очереди."
     condition:
       rid: 7932376582882853471
-    autoAdvanceDelay: 6.5
+    autoAdvanceDelay: 3.5
     highlights: []
     actions:
-    - rid: 7932376582882853493
+    - rid: 920000000000001001
     - rid: 980374739879985433
     - rid: 980374739879985434
     - rid: 980374739879985429
@@ -200,7 +207,7 @@ MonoBehaviour:
     - rid: 980374739879985433
       type: {class: DelayAction, ns: ClimbUp.Tutorial, asm: Assembly-CSharp}
       data:
-        seconds: 2
+        seconds: 1.6
     - rid: 980374739879985434
       type: {class: CameraFocusAction, ns: ClimbUp.Tutorial, asm: Assembly-CSharp}
       data:
@@ -273,13 +280,6 @@ MonoBehaviour:
     - rid: 7932376582882853471
       type: {class: ManualAdvanceCondition, ns: ClimbUp.Tutorial, asm: Assembly-CSharp}
       data: 
-    - rid: 7932376582882853493
-      type: {class: CameraFocusAction, ns: ClimbUp.Tutorial, asm: Assembly-CSharp}
-      data:
-        targetId: player
-        lerpSpeed: 4
-        distance: 5
-        yOffset: 1
     - rid: 7932376582882853557
       type: {class: ManualAdvanceCondition, ns: ClimbUp.Tutorial, asm: Assembly-CSharp}
       data: 
@@ -290,3 +290,13 @@ MonoBehaviour:
         lerpSpeed: 4
         distance: 2
         yOffset: 0
+    - rid: 920000000000001000
+      type: {class: BlockInputAction, ns: ClimbUp.Tutorial, asm: Assembly-CSharp}
+      data:
+        blockGameInput: 1
+        blockUI: 1
+    - rid: 920000000000001001
+      type: {class: BlockInputAction, ns: ClimbUp.Tutorial, asm: Assembly-CSharp}
+      data:
+        blockGameInput: 1
+        blockUI: 1

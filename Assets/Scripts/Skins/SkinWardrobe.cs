@@ -5,7 +5,7 @@ using UnityEngine;
 [DisallowMultipleComponent]
 public sealed class SkinWardrobe : MonoBehaviour
 {
-    public const int TriangleBudget = 6000;
+    public const int TriangleBudget = 6400;
     public const int SlotCount = 6;
     [SerializeField] private SkinnedMeshRenderer body;
     [SerializeField, HideInInspector] private Mesh baseBodyMesh;
@@ -19,6 +19,8 @@ public sealed class SkinWardrobe : MonoBehaviour
     [SerializeField] private SkinAccessory head;
     [SerializeField] private SkinAccessory glasses;
     private readonly SkinnedMeshRenderer[] renderers = new SkinnedMeshRenderer[SlotCount];
+    // Each runtime renderer keeps its original vertex buffers across try-ons.
+    private readonly Dictionary<(int slot, Mesh mesh), SkinnedMeshRenderer> variants = new();
     private readonly SkinAccessory[] items = new SkinAccessory[SlotCount];
     private readonly Dictionary<int, Mesh> coveredBodies = new Dictionary<int, Mesh>();
     private Mesh fullBodyMesh;
@@ -58,14 +60,48 @@ public sealed class SkinWardrobe : MonoBehaviour
             go.transform.SetParent(body.transform, false);
             var renderer=go.GetComponent<SkinnedMeshRenderer>();
             if(renderer==null) renderer=go.AddComponent<SkinnedMeshRenderer>();
-            renderer.bones = body.bones;
-            renderer.rootBone = body.rootBone;
-            renderer.localBounds = body.localBounds;
-            renderer.quality = body.quality;
-            renderer.updateWhenOffscreen = body.updateWhenOffscreen;
-            renderer.enabled = false;
+            Configure(renderer);
             renderers[i] = renderer;
         }
+    }
+
+    private void Configure(SkinnedMeshRenderer renderer)
+    {
+        renderer.enabled = false;
+        renderer.bones = body.bones;
+        renderer.rootBone = body.rootBone;
+        renderer.localBounds = body.localBounds;
+        renderer.quality = body.quality;
+        renderer.updateWhenOffscreen = body.updateWhenOffscreen;
+    }
+
+    private SkinnedMeshRenderer SelectRenderer(int slot, Mesh mesh)
+    {
+        var current = renderers[slot];
+        if (current.sharedMesh == mesh) return current;
+        current.enabled = false;
+        if (!Application.isPlaying)
+        {
+            current.sharedMesh = mesh;
+            return current;
+        }
+
+        if (!variants.TryGetValue((slot, mesh), out var next) || !next)
+        {
+            next = current;
+            if (current.sharedMesh)
+            {
+                var go = new GameObject($"{(SkinAccessorySlot)slot}_{mesh.name}") { layer = body.gameObject.layer };
+                go.transform.SetParent(body.transform, false);
+                next = go.AddComponent<SkinnedMeshRenderer>();
+                Configure(next);
+            }
+            next.sharedMesh = mesh;
+            next.localBounds = body.localBounds;
+            variants[(slot, mesh)] = next;
+        }
+        renderers[slot] = next;
+        return next;
     }
 
     public void ApplySavedLoadout()
@@ -106,8 +142,7 @@ public sealed class SkinWardrobe : MonoBehaviour
             Debug.LogWarning($"[SkinWardrobe] Outfit exceeds {TriangleBudget} triangles.", this);
             return false;
         }
-        var renderer = renderers[slot];
-        renderer.sharedMesh = accessory.mesh;
+        var renderer = SelectRenderer(slot, accessory.mesh);
         renderer.sharedMaterials = accessory.materials;
         renderer.enabled = true;
         items[slot] = accessory;
@@ -123,8 +158,11 @@ public sealed class SkinWardrobe : MonoBehaviour
         if (renderers[index] != null)
         {
             renderers[index].enabled = false;
-            renderers[index].sharedMesh = null;
-            renderers[index].sharedMaterials = new Material[0];
+            if (!Application.isPlaying)
+            {
+                renderers[index].sharedMesh = null;
+                renderers[index].sharedMaterials = System.Array.Empty<Material>();
+            }
         }
         items[index] = null;
         SetField(slot, null);
@@ -149,7 +187,8 @@ public sealed class SkinWardrobe : MonoBehaviour
         if (body == null || fullBodyMesh == null) return;
         int mask = 0;
         foreach (var item in items) if (item != null && item.bodyRegion >= 0) mask |= 1 << item.bodyRegion;
-        body.sharedMesh = GetCoveredBody(mask);
+        var covered = GetCoveredBody(mask);
+        if (body.sharedMesh != covered) body.sharedMesh = covered;
     }
 
     public static int RegionForSlot(SkinAccessorySlot slot)

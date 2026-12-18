@@ -82,6 +82,8 @@ public static class ArcadeRewardBuilder
         var home=Button("Home",panel.transform,"В МЕНЮ",new Vector2(122,48),new Vector2(76,-230),new Color(.65f,.75f,.87f));
         var flights=Rect("Flights",panel.transform,new Vector2(840,550),Vector2.zero);
         var view=right.gameObject.AddComponent<CollectionRewardView>();view.picture=pic;view.progressFill=fill;view.grid=grid;view.progress=progress;view.message=message;
+        view.rewardTitle=banner.transform.Find("Title").GetComponent<Text>();
+        view.rewardSubtitle=panel.transform.Find("Subtitle").GetComponent<Text>();
         view.tileTemplate=AssetDatabase.LoadAssetAtPath<GameObject>(Folder+"CollectionTile.prefab").GetComponent<Image>();view.flyingKeyTemplate=key.GetComponent<RectTransform>();view.keySource=source;view.flightLayer=flights;
         var reward=PrefabUtility.SaveAsPrefabAsset(overlay.gameObject,Folder+"RewardWindow.prefab");Object.DestroyImmediate(overlay.gameObject);
         var game=PrefabUtility.LoadPrefabContents(Folder+"GameUI.prefab");

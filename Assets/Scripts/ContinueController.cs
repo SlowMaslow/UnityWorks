@@ -13,6 +13,7 @@ public class ContinueController : MonoBehaviour
     [SerializeField] private ContinueView view;
     private void Awake()
     {
+        if (AdsManager.WebDemo) view.continueButton.GetComponentInChildren<UnityEngine.UI.Text>(true).SetLocalized("CONTINUE", "ПРОДОЛЖИТЬ");
         view.gameObject.SetActive(false);
         view.continueButton.onClick.AddListener(OnContinue);
         view.retryButton.onClick.AddListener(Reload);
@@ -32,7 +33,7 @@ public class ContinueController : MonoBehaviour
     {
         if (s != GameState.Fail) { HidePanel(); return; }
         // continue уже потрачен ИЛИ прогресса по уровню нет (только начал) → сразу сброс, без окна
-        if (_used || !HasProgress()) { Reload(); return; }
+        if (ClimbUp.Tutorial.TutorialPlayer.Active || _used || !HasProgress()) { Reload(); return; }
         ShowPanel();
     }
 
@@ -74,14 +75,12 @@ public class ContinueController : MonoBehaviour
                 {
                     GameManager.Instance?.SetState(GameState.Playing); // таймер снова идёт
                     if (climb != null) climb.Revive(pos);
-                },
-                onComplete: () => FindFirstObjectByType<TaskSidebarController>()?.RevealTasks());
+                });
         }
         else
         {
             GameManager.Instance?.SetState(GameState.Playing);
             if (climb != null) climb.Revive(pos);
-            FindFirstObjectByType<TaskSidebarController>()?.RevealTasks();
         }
     }
 

@@ -19,6 +19,14 @@ public sealed class BotLoadingView : MonoBehaviour
         "Монеты пригодятся для новых предметов в гардеробе.",
         "Ищи короткий путь: у уровня может быть несколько маршрутов."
     };
+    [TextArea] public string[] englishTips = {
+        "Alternate hands to climb faster.",
+        "Collect keys to reveal the hidden picture.",
+        "You can earn the time star without collecting any keys.",
+        "Watch for switches. They can open new paths.",
+        "Spend coins on new outfits in the wardrobe.",
+        "Look for shortcuts. There's more than one way up."
+    };
     public event Action Canceled;
     private float progress;
     private int currentArtwork, incomingArtwork = -1;
@@ -31,6 +39,7 @@ public sealed class BotLoadingView : MonoBehaviour
         progress = 0;
         tipClock = 0; shownTip = -1;
         firstTip = Mathf.Max(0, level - 1);
+        if (tip && gameplayTips.Length > 0) ShowTip(firstTip % gameplayTips.Length);
         var catalog = WorldCatalog.Instance;
         ShowArtwork(catalog != null ? catalog.IndexFor(level) : 0);
         SetProgress(0, "Изучаем уровень");
@@ -54,6 +63,12 @@ public sealed class BotLoadingView : MonoBehaviour
         fill.anchorMax = new Vector2(progress, 1);
         fill.gameObject.SetActive(progress > 0);
     }
+    void ShowTip(int index)
+    {
+        tip.SetLocalized(index < englishTips.Length ? englishTips[index] : null, gameplayTips[index]);
+        shownTip = index;
+    }
+
     private void Update()
     {
         if (artworks != null && artworks.Length > 1)
@@ -85,7 +100,7 @@ public sealed class BotLoadingView : MonoBehaviour
             tipClock += Time.unscaledDeltaTime;
             float hold = Mathf.Max(2, tipHoldSeconds);
             int index = (firstTip + Mathf.FloorToInt(tipClock / hold)) % gameplayTips.Length;
-            if (index != shownTip) { tip.text = gameplayTips[index]; shownTip = index; }
+            if (index != shownTip) ShowTip(index);
             float phase = tipClock % hold;
             var color = tip.color;
             color.a = Mathf.Clamp01(Mathf.Min(phase, hold - phase) / .35f);

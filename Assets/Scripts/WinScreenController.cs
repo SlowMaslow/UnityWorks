@@ -30,19 +30,51 @@ public class WinScreenController : MonoBehaviour
     {
         if(shown) return;
         shown=true;animating=true;
-        bonus=new CoinRewardClaim(result.coinsCollected);
+        bonus=new CoinRewardClaim(result.CoinsEarned);
         foreach(var go in hideOnWin)if(go!=null)go.SetActive(false);
         overlayRoot.transform.SetAsLastSibling();overlayRoot.SetActive(true);
         timeText.text=System.TimeSpan.FromSeconds(Mathf.Max(0,result.time)).ToString(@"mm\:ss");
-        _artifactText.text="КЛЮЧИ  "+result.artifactsCollected+" / "+result.artifactsTotal;
+        string keys = result.artifactsCollected+" / "+result.artifactsTotal;
+        _artifactText.SetLocalized("KEYS  "+keys, "КЛЮЧИ  "+keys);
         for(int i=0;i<starTexts.Length;i++)
         {
             starTexts[i].color=i<result.stars ? Color.white : new Color(.3f,.4f,.56f,.6f);
             starTexts[i].transform.localScale=Vector3.zero;
         }
-        coinsText.text="+0";adStatus.text="";
+        coinsText.text="+0";
+        adStatus.SetLocalized(RewardDetails(result, false), RewardDetails(result, true));
         collection.Prepare(result);UpdateButtons();
+        ShowWorldResult(result.levelIndex);
         StartCoroutine(Present(result));
+    }
+    private static string RewardDetails(LevelResult result, bool ru)
+    {
+        if (result.finishBonus == 0 && result.starBonus == 0) return "";
+        string text = (ru ? "Собрано " : "Collected ") + result.coinsCollected;
+        if (result.finishBonus > 0) text += (ru ? "  •  Первый финиш +" : "  •  First clear +") + result.finishBonus;
+        if (result.starBonus > 0) text += (ru ? "  •  Звёзды +" : "  •  Stars +") + result.starBonus;
+        return text;
+    }
+
+    private void ShowWorldResult(int level)
+    {
+        var catalog = WorldCatalog.Instance;
+        if (level >= LevelLoader.CampaignLevels)
+            nextLevelBtn.GetComponentInChildren<Text>(true).SetLocalized("LEVELS", "К УРОВНЯМ");
+        if (catalog == null || catalog.worlds.Length == 0) return;
+        var world = catalog.worlds[catalog.IndexFor(level)];
+        if (world.fullVersionOnly || level != world.firstLevel + world.levelCount - 1) return;
+
+        int earned = 0, possible = 0;
+        for (int i = world.firstLevel; i <= level; i++)
+        {
+            earned += SaveSystem.GetLevelStars(i);
+            var prefab = Resources.Load<GameObject>($"{LevelLoader.ResourcesPath}/{LevelLoader.PrefabName(i)}");
+            var config = prefab != null ? prefab.GetComponentInChildren<LevelConfig>(true) : null;
+            possible += config != null ? Mathf.Max(1, config.TaskCount) : 1;
+        }
+        collection.rewardTitle.SetLocalized($"WORLD COMPLETE!  ·  {world.englishTitle}", $"МИР ПРОЙДЕН!  ·  {world.title}");
+        collection.rewardSubtitle.SetLocalized($"WORLD STARS  {earned} / {possible}", $"ЗВЁЗДЫ МИРА  {earned} / {possible}");
     }
     IEnumerator Present(LevelResult result)
     {
@@ -66,7 +98,7 @@ public class WinScreenController : MonoBehaviour
             }
             starTexts[i].transform.localScale=Vector3.one;
         }
-        yield return CountCoins(0,Mathf.Max(0,result.coinsCollected));
+        yield return CountCoins(0,Mathf.Max(0,result.CoinsEarned));
         yield return collection.Reveal();
         animating=false;UpdateButtons();
     }
@@ -84,13 +116,17 @@ public class WinScreenController : MonoBehaviour
         bool pending=bonus!=null && bonus.Pending;
         nextLevelBtn.interactable=menuBtn.interactable=!pending;
         doubleCoinsBtn.interactable=!animating && bonus!=null && bonus.Amount>0 && !bonus.Claimed && !pending;
-        doubleCoinsLabel.text=bonus==null || bonus.Amount==0 ? "НЕТ МОНЕТ ДЛЯ УДВОЕНИЯ" : bonus.Claimed ? "✓ МОНЕТЫ УДВОЕНЫ" : pending ? "ПРОСМОТР РЕКЛАМЫ…" : "×2 МОНЕТЫ  •  РЕКЛАМА";
+        if (bonus == null || bonus.Amount == 0) doubleCoinsLabel.SetLocalized("NO COINS TO DOUBLE", "НЕТ МОНЕТ ДЛЯ УДВОЕНИЯ");
+        else if (bonus.Claimed) doubleCoinsLabel.SetLocalized("✓ COINS DOUBLED", "✓ МОНЕТЫ УДВОЕНЫ");
+        else if (pending) doubleCoinsLabel.SetLocalized("WATCHING AD…", "ПРОСМОТР РЕКЛАМЫ…");
+        else if (AdsManager.WebDemo) doubleCoinsLabel.SetLocalized("DOUBLE COINS", "УДВОИТЬ МОНЕТЫ");
+        else doubleCoinsLabel.SetLocalized("×2 COINS  •  WATCH AD", "×2 МОНЕТЫ  •  РЕКЛАМА");
     }
     private void DoubleCoins()
     {
         if(animating || bonus==null) return;
         int token=bonus.Begin();if(token==0)return;
-        UpdateButtons();adStatus.text="";
+        UpdateButtons();adStatus.SetLocalized("", "");
         var claim=bonus;
         System.Action<bool> completed=granted=>
         {
@@ -101,9 +137,9 @@ public class WinScreenController : MonoBehaviour
                 SaveSystem.Coins+=extra;GameManager.Instance?.NotifyCoinsChanged();
                 if(countAnimation!=null)StopCoroutine(countAnimation);
                 countAnimation=StartCoroutine(CountCoins(claim.Amount,claim.Amount*2));
-                adStatus.text="Бонус +"+extra+" монет получен!";
+                adStatus.SetLocalized($"Bonus: +{extra} coins!", $"Бонус +{extra} монет получен!");
             }
-            else if(!granted)adStatus.text="Награда не получена. Можно попробовать ещё раз.";
+            else if(!granted)adStatus.SetLocalized("No reward this time. Try again.", "Награда не получена. Можно попробовать ещё раз.");
             UpdateButtons();
         };
         if(AdsManager.Instance==null)completed(false);

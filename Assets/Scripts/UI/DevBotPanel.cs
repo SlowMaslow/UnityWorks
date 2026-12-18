@@ -128,9 +128,13 @@ public sealed class DevBotPanel : MonoBehaviour
         if (bot == null) bot = FindFirstObjectByType<ExistingLevelBot>();
         if (performanceText != null)
         {
+            var position = performanceText.rectTransform.anchoredPosition;
+            float y = panel.activeSelf ? -10 : -70;
+            if (position.y != y) performanceText.rectTransform.anchoredPosition = new Vector2(position.x, y);
             var metrics = bot != null ? bot.FrameMetrics : frames;
-            performanceText.text = $"FPS {metrics.Fps:F0} · {metrics.FrameMilliseconds:F1} мс\n" +
-                $"Пик {metrics.WindowWorstMilliseconds:F1} мс · макс. {metrics.WorstMilliseconds:F1}";
+            performanceText.text = GameLanguage.Russian
+                ? $"FPS {metrics.Fps:F0} · {metrics.FrameMilliseconds:F1} мс\nПик {metrics.WindowWorstMilliseconds:F1} мс · макс. {metrics.WorstMilliseconds:F1}"
+                : $"FPS {metrics.Fps:F0} · {metrics.FrameMilliseconds:F1} ms\nPeak {metrics.WindowWorstMilliseconds:F1} ms · max {metrics.WorstMilliseconds:F1}";
             performanceText.color = metrics.WindowWorstMilliseconds > 50 ? new Color32(255, 123, 119, 255) : new Color32(84, 214, 194, 255);
         }
         bool busy = Busy?.Invoke() ?? bot != null;

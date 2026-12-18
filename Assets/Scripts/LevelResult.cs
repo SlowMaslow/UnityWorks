@@ -12,6 +12,10 @@ public struct LevelResult
     public float time;           // Время прохождения в секундах
     public int   coinsCollected; // Монеты, собранные за этот запуск
 
+    public int finishBonus;
+    public int starBonus;
+    public int CoinsEarned => coinsCollected + finishBonus + starBonus;
+
     // ─── Артефакты: связь ЗАБЕГА с МЕТОЙ ─────────────────────────────────────
     // 🐞 Их тут не было, и финалка показывала только звёзды/время — игрок про ключи сказал
     // «собираются, но уходят в никуда». Забег обязан сам сообщать, что он дал коллекции.

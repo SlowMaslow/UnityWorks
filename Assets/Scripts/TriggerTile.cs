@@ -3,7 +3,6 @@ using UnityEngine;
 /// <summary>
 /// Триггер (кнопка): касание ПЭДОМ активирует группу исчезающих платформ с тем же groupId.
 /// Пара по id-ключу (НЕ Unity-тег). Re-pressable. Требует триггер-коллайдер.
-/// Анимация кнопки/Animator Controller — позже; сейчас только логика.
 /// </summary>
 [RequireComponent(typeof(Collider))]
 public class TriggerTile : MonoBehaviour
@@ -17,6 +16,12 @@ public class TriggerTile : MonoBehaviour
     [Tooltip("Какой рендерер красить в цвет группы (красная шляпка кнопки). " +
              "Пусто — найдём сам по материалу с 'red' в имени.")]
     public Renderer colorTarget;
+    [SerializeField] Renderer indicator;
+    DisappearingPlatform window;
+    MaterialPropertyBlock lights;
+    float flashStart;
+    float releaseTime = -1;
+    Color groupColor;
 
     /// <summary>Телеметрия: кнопку нажали (группа, точка). Только сообщает, ни на что не влияет.</summary>
     public static event System.Action<string, Vector3> Pressed;
@@ -32,7 +37,13 @@ public class TriggerTile : MonoBehaviour
     private void Awake()
     {
         _anim = GetComponentInParent<Animator>();
+        groupColor = GroupPalette.For(groupId);
         TintByGroup();
+        if (indicator)
+        {
+            lights = new MaterialPropertyBlock();
+            SetLights(-1, 0);
+        }
         InitializeContactGeometry();
     }
 
@@ -55,7 +66,51 @@ public class TriggerTile : MonoBehaviour
         SynchronizeContactGeometry();
     }
 
-    private void LateUpdate() => SynchronizeContactGeometry();
+    void SetLights(float charge, float flash)
+    {
+        indicator.GetPropertyBlock(lights);
+        var color = groupColor;
+        if (lights.HasColor("_Color")) color.a = lights.GetColor("_Color").a;
+        lights.SetColor("_Color", color);
+        lights.SetFloat("_Charge", charge);
+        lights.SetFloat("_Flash", flash);
+        indicator.SetPropertyBlock(lights);
+    }
+
+    void OnWindowStarted(DisappearingPlatform source)
+    {
+        if (!indicator || source.groupId != groupId) return;
+        // A single press can start several windows. Show the last one to expire.
+        if (window && window.isActiveAndEnabled && window.WindowRemaining > source.WindowRemaining) return;
+        window = source;
+        flashStart = Time.time;
+    }
+
+    private void LateUpdate()
+    {
+        SynchronizeContactGeometry();
+        if (releaseTime >= 0 && lights != null && colorTarget)
+        {
+            // Only the rendered shell rebounds. GripSurface follows the original animator.
+            float t = Mathf.Clamp01((Time.time - releaseTime) / .28f);
+            colorTarget.GetPropertyBlock(lights);
+            lights.SetFloat("_Release", .048f * Mathf.Sin(t * 2 * Mathf.PI) * (1-t));
+            colorTarget.SetPropertyBlock(lights);
+            if (t >= 1) releaseTime = -1;
+        }
+        if (!indicator || ReferenceEquals(window, null)) return;
+        float left = window ? window.WindowRemaining : 0;
+        if (left <= 0)
+        {
+            releaseTime = Time.time;
+            SetLights(-1, 0);
+            window = null;
+            return;
+        }
+        float flash = Mathf.Clamp01(1 - (Time.time - flashStart) / .2f);
+        if (left <= window.warningTime) flash = Mathf.Max(flash, .5f + .5f*Mathf.Cos(left*14));
+        SetLights(Mathf.Clamp01(left / window.WindowLength), flash);
+    }
 
     public void SynchronizeContactGeometry()
     {
@@ -98,7 +153,8 @@ public class TriggerTile : MonoBehaviour
 
         var mpb = new MaterialPropertyBlock();
         target.GetPropertyBlock(mpb);
-        var col = GroupPalette.For(groupId);
+        colorTarget = target;
+        var col = groupColor;
         float alpha = mpb.HasColor("_Color") ? mpb.GetColor("_Color").a
                     : (target.sharedMaterial != null ? target.sharedMaterial.color.a : 1f);
         col.a = alpha;
@@ -106,8 +162,16 @@ public class TriggerTile : MonoBehaviour
         target.SetPropertyBlock(mpb);
     }
 
-    private void OnEnable()  => DisappearingPlatform.GroupStateChanged += OnGroupState;
-    private void OnDisable() => DisappearingPlatform.GroupStateChanged -= OnGroupState;
+    private void OnEnable()
+    {
+        DisappearingPlatform.GroupStateChanged += OnGroupState;
+        DisappearingPlatform.WindowStarted += OnWindowStarted;
+    }
+    private void OnDisable()
+    {
+        DisappearingPlatform.GroupStateChanged -= OnGroupState;
+        DisappearingPlatform.WindowStarted -= OnWindowStarted;
+    }
 
     /// <summary>Кнопка следует за состоянием своей группы: Active=true пока платформа живёт.</summary>
     private void OnGroupState(string id, bool active)
@@ -133,6 +197,6 @@ public class TriggerTile : MonoBehaviour
 
         _lastFire = Time.time;
         if (Pressed != null) Pressed(groupId, transform.position);
-        DisappearingPlatform.ActivateGroup(groupId);
+        DisappearingPlatform.ActivateGroup(groupId, transform.position);
     }
 }

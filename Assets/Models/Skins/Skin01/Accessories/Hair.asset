@@ -13,7 +13,8 @@ MonoBehaviour:
   m_Name: Hair
   m_EditorClassIdentifier: 
   accessoryId: accessory_hair
-  displayName: Short hair
+  displayName: "\u041A\u043E\u0440\u043E\u0442\u043A\u0430\u044F \u0441\u0442\u0440\u0438\u0436\u043A\u0430"
+  englishName: Short cut
   price: 0
   previewSprite: {fileID: 21300000, guid: 3c453e334ff638a43a35e4290f00853a, type: 3}
   slot: 0

@@ -14,7 +14,7 @@ public sealed class RagdollSupportContact : MonoBehaviour
         for (int i = 0; i < collision.contactCount; i++)
             if (Vector3.Dot(collision.GetContact(i).normal, Vector3.up) > .45f)
             {
-                owner.NotifySupport();
+                owner.NotifySupport(collision.GetContact(i).point);
                 return;
             }
     }

@@ -9,7 +9,7 @@ using UnityEngine;
 ///   смещение тайлов). Для НЕвидимых швов спрайт должен быть бесшовным по горизонтали.
 /// Z не трогается (порядок отрисовки). Факторы крутятся в инспекторе/Play.
 /// </summary>
-[ExecuteAlways]
+[ExecuteAlways, DefaultExecutionOrder(100)]
 public class ParallaxLayer : MonoBehaviour
 {
     [Tooltip("0 = неподвижен в мире, 1 = приклеен к камере. X и Y раздельно.")]
@@ -17,6 +17,11 @@ public class ParallaxLayer : MonoBehaviour
 
     [Tooltip("Бесконечный горизонтальный тайлинг (3 копии). Спрайт должен быть бесшовным по X.")]
     public bool tileHorizontal = false;
+    public float driftSpeed;
+    public bool coverView;
+    private Camera _camera;
+    private Vector2 _spriteSize;
+    private float _travel;
 
     private Transform   _cam;
     private Vector3     _startPos;
@@ -32,6 +37,9 @@ public class ParallaxLayer : MonoBehaviour
         var c = Camera.main;
         if (c == null) { _init = false; return; }
         _cam      = c.transform;
+        _camera   = c;
+        if (coverView && TryGetComponent(out SpriteRenderer image) && image.sprite)
+            _spriteSize = image.sprite.rect.size / image.sprite.pixelsPerUnit;
         _startPos = transform.position;
         _camStart = _cam.position;
 
@@ -54,6 +62,7 @@ public class ParallaxLayer : MonoBehaviour
             var t   = go.transform;
             t.SetParent(transform, false);
             var tsr = go.AddComponent<SpriteRenderer>();
+            tsr.sharedMaterial = sr.sharedMaterial;
             tsr.sprite       = sr.sprite;
             tsr.sortingOrder = sr.sortingOrder;
             tsr.sortingLayerID = sr.sortingLayerID;
@@ -77,11 +86,17 @@ public class ParallaxLayer : MonoBehaviour
             transform.position = p;
 
             // Прокрутка тайлов внутри родителя (даёт параллакс по X), бесшовный wrap каждые _tileWLocal.
-            float scrollLocal = (_cam.position.x - _camStart.x) * (1f - parallaxFactor.x)
-                              / Mathf.Max(0.0001f, transform.lossyScale.x);
-            float baseOff = -Mathf.Repeat(scrollLocal, _tileWLocal);
+            float scale = Mathf.Max(0.0001f, transform.lossyScale.x);
+            if (driftSpeed != 0)
+                _travel = Mathf.Repeat(_travel + driftSpeed * Time.deltaTime / scale, 2 * _tileWLocal);
+            float scrollLocal = (_cam.position.x - _camStart.x) * (1f - parallaxFactor.x) / scale - _travel;
+            // Keep the nearest copy in the middle, with a neighbour on either side.
+            int center = Mathf.RoundToInt(scrollLocal / _tileWLocal);
+            float baseOff = center * _tileWLocal - scrollLocal;
             for (int i = 0; i < 3; i++)
+            {
                 _tiles[i].localPosition = new Vector3(baseOff + (i - 1) * _tileWLocal, 0f, 0f);
+            }
         }
         else
         {
@@ -89,6 +104,16 @@ public class ParallaxLayer : MonoBehaviour
             var p = transform.position;
             p.x = _startPos.x + d.x * parallaxFactor.x;
             p.y = _startPos.y + d.y * parallaxFactor.y;
+            if (coverView && Application.isPlaying && _spriteSize.y > 0)
+            {
+                float height = 2 * (p.z - _cam.position.z) * Mathf.Tan(_camera.fieldOfView * Mathf.Deg2Rad * .5f);
+                var view = new Vector2(height * _camera.aspect, height);
+                float scale = Mathf.Max(view.x / _spriteSize.x, view.y / _spriteSize.y) * 1.14f;
+                transform.localScale = Vector3.one * scale;
+                var margin = (_spriteSize * scale - view) * .495f;
+                p.x = _cam.position.x + Mathf.Clamp(p.x - _cam.position.x, -margin.x, margin.x);
+                p.y = _cam.position.y + Mathf.Clamp(p.y - _cam.position.y, -margin.y, margin.y);
+            }
             transform.position = p;   // z не меняем
         }
     }

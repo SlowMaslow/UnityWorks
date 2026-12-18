@@ -47,9 +47,9 @@ public class UIController : MonoBehaviour
 
         bool isMenuScene = SceneManager.GetActiveScene().buildIndex == 0;
         if (!isMenuScene)
-            SetText(LevelUI,   $"УРОВЕНЬ {LevelLoader.PendingLevel:00}");
+            LevelUI?.SetLocalized($"LEVEL {LevelLoader.PendingLevel:00}", $"УРОВЕНЬ {LevelLoader.PendingLevel:00}");
         else
-            SetText(UpgradeUI, $"УЛУЧШИТЬ • {SaveSystem.UpgradeCost}");
+            UpgradeUI?.SetLocalized($"UPGRADE • {SaveSystem.UpgradeCost}", $"УЛУЧШИТЬ • {SaveSystem.UpgradeCost}");
     }
 
     // ─── Обработчики событий ─────────────────────────────────────────────────
@@ -77,15 +77,18 @@ public class UIController : MonoBehaviour
     private void UpdateCoinsUI(int coins)
         => SetText(CoinsUI, coins.ToString());
 
+    private int lastSecond = -1;
     private void UpdateTimerUI(float seconds)
     {
+        if ((int)seconds == lastSecond) return;
+        lastSecond = (int)seconds;
         int m = (int)(seconds / 60f);
         int s = (int)(seconds % 60f);
         SetText(TimerUI, $"{m:00}:{s:00}");
     }
 
     public void UpdateUpgradeCostUI()
-        => SetText(UpgradeUI, $"УЛУЧШИТЬ • {SaveSystem.UpgradeCost}");
+        => UpgradeUI?.SetLocalized($"UPGRADE • {SaveSystem.UpgradeCost}", $"УЛУЧШИТЬ • {SaveSystem.UpgradeCost}");
 
     // ─── Вспомогательное ─────────────────────────────────────────────────────
     private static void SetText(Text label, string value)

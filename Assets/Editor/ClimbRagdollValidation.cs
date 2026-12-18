@@ -8,7 +8,12 @@ using UnityEngine.SceneManagement;
 public static class ClimbRagdollValidation
 {
     [MenuItem("ClimbUp/Validation/Fall Ragdoll")]
-    public static void Run()
+    public static void Run() => RunFalls(false);
+
+    [MenuItem("ClimbUp/Validation/Fall Ragdoll (Street)")]
+    public static void RunStreet() => RunFalls(true);
+
+    static void RunFalls(bool street)
     {
         if (!Application.isPlaying) throw new InvalidOperationException("Run in Play Mode (uses an isolated physics scene)");
         var scene = SceneManager.CreateScene("Ragdoll validation", new CreateSceneParameters(LocalPhysicsMode.Physics3D));
@@ -25,6 +30,13 @@ public static class ClimbRagdollValidation
         string worstElbow="",worstKnee="";
         try
         {
+            if (street)
+            {
+                var wardrobe = player.GetComponentInChildren<SkinWardrobe>();
+                foreach (string id in new[] {"streetcap", "streethoodie", "streetcargo", "streetkicks"})
+                    if (!wardrobe.Equip(SkinAccessoryDatabase.Instance.Get("accessory_" + id)))
+                        throw new Exception("Could not equip " + id);
+            }
             var c=player.GetComponent<ClimbController>(); c.enabled=false;
             const BindingFlags flags=BindingFlags.Instance|BindingFlags.NonPublic;
             typeof(ClimbController).GetMethod("SetupArmIK",flags).Invoke(c,null);

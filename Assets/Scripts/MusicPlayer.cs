@@ -45,12 +45,22 @@ public class MusicPlayer : MonoBehaviour
 
         _source.clip        = music;
         _source.loop        = true;
-        _source.volume      = volume;
+        ApplyVolume();
         _source.playOnAwake = false;
 
         // Не рестартуем трек если уже играет (после domain reload / повторного Awake)
         if (!_source.isPlaying) _source.Play();
     }
+
+    private void OnEnable()
+    {
+        if (!Instance) Instance = this;
+        AudioPreferences.Music.Changed += ApplyVolume;
+        ApplyVolume();
+    }
+
+    private void ApplyVolume() => AudioPreferences.Music.Apply(_source, volume);
+    private void OnDisable() => AudioPreferences.Music.Changed -= ApplyVolume;
 
     private void OnDestroy()
     {

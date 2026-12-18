@@ -15,7 +15,10 @@ public class CoinCollision : MonoBehaviour
         isCollected = true;
 
         VFXManager.Instance?.PlayCoinVFX(transform.position);
-        LevelManager.Instance?.RegisterCoin();
+        var coin = GetComponentInParent<CoinSpin>();
+        GetComponent<Collider>().enabled = false;
+        LevelManager.Instance?.RegisterCoin(transform.position, coin);
+        if (coin && coin.InFlight) return;
         Destroy(transform.parent.gameObject);
     }
 }

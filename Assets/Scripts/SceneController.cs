@@ -27,20 +27,25 @@ public class SceneController : MonoBehaviour
     public void ReloadCurrentScene()
     {
         int lvl = LevelLoader.PendingLevel;
-        ShowAdThen(() => LoadGameScene(lvl));
+        if (ClimbUp.Tutorial.TutorialPlayer.Active) LoadGameScene(lvl);
+        else ShowAdThen(() => LoadGameScene(lvl));
     }
 
     /// <summary>Алиас для кнопок Inspector.</summary>
     public void LoadCurrentScene()
         => ReloadCurrentScene();
 
-    /// <summary>Загрузить следующий уровень. Если уровней нет — вернуться к первому.</summary>
+    /// <summary>После финала кампании вернуться к выбору уровней.</summary>
     public void LoadNextScene()
     {
-        int next   = LevelLoader.PendingLevel + 1;
-        int total  = LevelLoader.TotalLevels;
-        int target = next <= total ? next : 1;
-        ShowAdThen(() => LoadGameScene(target));
+        int next = LevelLoader.PendingLevel + 1;
+        if (next <= LevelLoader.CampaignLevels)
+        {
+            ShowAdThen(() => LoadGameScene(next));
+            return;
+        }
+        LevelLoader.ShowLevelsOnReturn = true;
+        LoadMainMenu();
     }
 
     /// <summary>Показать interstitial (если положен по кэпу), затем выполнить переход.</summary>
@@ -52,17 +57,17 @@ public class SceneController : MonoBehaviour
 
     /// <summary>Загрузить последний открытый уровень (кнопка Play в меню).</summary>
     public void LoadLastLevel()
-        => LoadGameScene(SaveSystem.LastLevel);
+        => LoadGameScene(LevelLoader.LastCampaignLevel);
 
     // ─── Обратная совместимость с Inspector-кнопками ─────────────────────────
     public void SaveLastLevel()
     {
         int current = GetCurrentScene();
-        if (current > SaveSystem.LastLevel) SaveSystem.LastLevel = current;
+        if (current <= LevelLoader.CampaignLevels && current > SaveSystem.LastLevel) SaveSystem.LastLevel = current;
     }
 
     public void SaveLastLevelOnNext()
-        => SaveSystem.UnlockNextLevel(GetCurrentScene(), LevelLoader.TotalLevels);
+        => SaveSystem.UnlockNextLevel(GetCurrentScene(), LevelLoader.CampaignLevels);
 
     // ─── Private ─────────────────────────────────────────────────────────────
     private void LoadGameScene(int levelIndex)

@@ -1,0 +1,29 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: d707b59a933be4b40be18c79a92bbde6, type: 3}
+  m_Name: Beard
+  m_EditorClassIdentifier: 
+  accessoryId: accessory_beard
+  displayName: "\u0411\u043E\u0440\u043E\u0434\u0430"
+  englishName: Beard
+  price: 75
+  previewSprite: {fileID: 21300000, guid: 85bcb10b537163c49a7c402567a577a9, type: 3}
+  slot: 4
+  mesh: {fileID: 4300000, guid: 02b60b5a184e17b41a90ba7d12023949, type: 2}
+  materials:
+  - {fileID: 2100000, guid: f6dcafcee5f8b4d4397bc722eec1e6e6, type: 2}
+  - {fileID: 2100000, guid: 96c416bc676a70b49bbd06caed0802c5, type: 2}
+  - {fileID: 2100000, guid: d1fedb2fa0bc0e84fa81c57e6a3c009e, type: 2}
+  - {fileID: 2100000, guid: ed2712d1daac7104ab442704ef7e9d6a, type: 2}
+  - {fileID: 2100000, guid: 8ff04e003917b6c4b80e4e55679ffc17, type: 2}
+  - {fileID: 2100000, guid: f68bd2cff149b714ab467bdff6397217, type: 2}
+  bodyRegion: 0

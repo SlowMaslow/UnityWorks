@@ -30,6 +30,7 @@ public class AdsManager : MonoBehaviour
     private float _lastInterstitialTime = -9999f;
     private int _levelEndsSinceInterstitial = 0;
 
+    public static bool WebDemo => Application.platform == RuntimePlatform.WebGLPlayer;
     public bool AdsRemoved => SaveSystem.AdsRemoved;
     public bool IsRewardedReady => _service != null && _service.IsRewardedReady;
 
@@ -60,7 +61,7 @@ public class AdsManager : MonoBehaviour
 
     private bool CanShowInterstitial()
     {
-        if (AdsRemoved) return false;
+        if (WebDemo || AdsRemoved) return false;
         if (_service == null || !_service.IsInterstitialReady) return false;
         if (Time.realtimeSinceStartup - _lastInterstitialTime < interstitialMinInterval) return false;
         if (_levelEndsSinceInterstitial < interstitialEveryNLevels) return false;
@@ -83,6 +84,7 @@ public class AdsManager : MonoBehaviour
     /// <summary>Показ rewarded. onReward(true) если игрок досмотрел до награды.</summary>
     public void ShowRewarded(string placement, Action<bool> onReward)
     {
+        if (WebDemo) { onReward?.Invoke(true); return; }
         if (_service == null || !_service.IsRewardedReady) { onReward?.Invoke(false); return; }
         AnalyticsManager.Instance?.AdShown("rewarded", placement);
         _service.ShowRewarded(placement, granted =>

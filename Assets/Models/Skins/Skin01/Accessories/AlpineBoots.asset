@@ -1,0 +1,27 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: d707b59a933be4b40be18c79a92bbde6, type: 3}
+  m_Name: AlpineBoots
+  m_EditorClassIdentifier: 
+  accessoryId: accessory_alpineboots
+  displayName: "\u0422\u0440\u0435\u043A\u0438\u043D\u0433\u043E\u0432\u044B\u0435"
+  englishName: Hiking boots
+  price: 100
+  previewSprite: {fileID: 21300000, guid: 91320c3a2f37f9c4887296f5057f7d8d, type: 3}
+  slot: 3
+  mesh: {fileID: 4300000, guid: 079d1c68cd328004a85af7b79fce5bdd, type: 2}
+  materials:
+  - {fileID: 2100000, guid: 54a3bcd69b9620c4dbe21c5f4f223d4e, type: 2}
+  - {fileID: 2100000, guid: 0e99b2f92f4e22540a015e7c66d102d8, type: 2}
+  - {fileID: 2100000, guid: ad59d02dfb760dc449c05e7d9803340f, type: 2}
+  - {fileID: 2100000, guid: a2081ec0a5526f84b8aeecbc60786cf7, type: 2}
+  bodyRegion: 3

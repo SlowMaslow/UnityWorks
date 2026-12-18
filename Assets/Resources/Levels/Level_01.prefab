@@ -572,6 +572,8 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 6967aeacd6038c94ca905ecac3b99d38, type: 3}
   m_Name: 
   m_EditorClassIdentifier: 
+  botFinishSeconds: 11.3
+  botAllKeysSeconds: 19
   tasks:
   - type: 0
     timeThreshold: 0

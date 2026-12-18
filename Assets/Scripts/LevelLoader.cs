@@ -9,6 +9,16 @@ public static class LevelLoader
 {
     /// <summary>Индекс уровня (1-based) для загрузки при старте GameScene.</summary>
     public static int PendingLevel = 1;
+    public static bool ShowLevelsOnReturn;
+    public static int CampaignLevels
+    {
+        get
+        {
+            var catalog = WorldCatalog.Instance;
+            return catalog != null ? catalog.CampaignLevels : TotalLevels;
+        }
+    }
+    public static int LastCampaignLevel => Mathf.Clamp(SaveSystem.LastLevel, 1, CampaignLevels);
 
     /// <summary>Путь внутри Resources/ где лежат prefab-уровни.</summary>
     public const string ResourcesPath = "Levels";

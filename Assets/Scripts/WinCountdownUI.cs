@@ -19,6 +19,7 @@ public class WinCountdownUI : MonoBehaviour
     // ─── Unity ───────────────────────────────────────────────────────────────
     private void Awake()
     {
+        if (labelText) labelText.SetLocalized("HOLD ON!", "ДЕРЖИСЬ!");
         WinScript.OnCountdownTick     += ShowNumber;
         WinScript.OnCountdownCancel   += HideContent;
         LevelManager.OnLevelCompleted += OnLevelCompleted;

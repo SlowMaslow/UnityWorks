@@ -1,273 +1,204 @@
 using UnityEngine;
 
-/// <summary>
-/// VFX менеджер. Все эффекты создаются кодом.
-/// Генерирует круглую текстуру для частиц — никаких квадратов.
-/// </summary>
-public class VFXManager : MonoBehaviour
+public sealed class VFXManager : MonoBehaviour
 {
     public static VFXManager Instance { get; private set; }
+    [SerializeField, Range(0, 12)] int gripSparks = 6;
+    enum Shape { Ring, Spark, Dust, Chip }
+    readonly Material[] materials = new Material[4];
+    readonly System.Random random = new System.Random();
+    ParticleSystem rings, sparks, dust, chips;
+    FinishConfetti confetti;
+    static readonly Color Gold = new Color(1,.76f,.12f);
+    static readonly Color Mint = new Color(.32f,1,.86f);
 
-    // Кэшируем материалы чтобы не создавать на каждый эффект
-    private Material _matAdditive;    // для искр (coin, star) — даёт свечение
-    private Material _matAlpha;       // для конфетти — обычная прозрачность
-
-    private void Awake()
+    void Awake()
     {
-        if (Instance != null && Instance != this) { Destroy(this); return; }
+        if (Instance && Instance != this) { Destroy(this); return; }
         Instance = this;
-
-        var circleTex = CreateCircleTexture(64);
-        _matAdditive  = CreateMaterial("Legacy Shaders/Particles/Additive", circleTex);
-        _matAlpha     = CreateMaterial("Sprites/Default",                    circleTex);
     }
 
-    private void OnDestroy()
+    void OnEnable()
+    {
+        if (Instance == this) ClimbController.PadGripped += OnGrip;
+    }
+
+    void OnDisable() => ClimbController.PadGripped -= OnGrip;
+
+    void OnDestroy()
     {
         if (Instance == this) Instance = null;
+        if (confetti) Destroy(confetti.transform.parent.gameObject);
+        foreach (var m in materials)
+            if (m) { Destroy(m.mainTexture); Destroy(m); }
     }
 
-    // ─── Public API ──────────────────────────────────────────────────────────
-    public void PlayJointBreakVFX(Vector3 pos)
+    void Prepare()
     {
-        // Резкий белый взрыв — "snap!" момент разрыва суставов
-        var ps = MakeBurst("JointBreakVFX", pos,
-            count: 22, speedMin: 4f, speedMax: 10f,
-            sizeMin: 0.10f, sizeMax: 0.25f,
-            lifetime: 0.5f, gravity: 0.2f, radius: 0.15f,
-            material: _matAdditive);
-
-        SetColor(ps, new Color(1f, 0.9f, 0.7f), new Color(1f, 0.4f, 0.1f)); // белый → оранжевый
-        ps.Play();
-        Destroy(ps.gameObject, 1.5f);
+        if (rings) return;
+        rings = Create(Shape.Ring, 24);
+        sparks = Create(Shape.Spark, 144);
+        dust = Create(Shape.Dust, 64);
+        chips = Create(Shape.Chip, 96);
     }
 
-    public void PlayCoinVFX(Vector3 pos)
+    ParticleSystem Create(Shape shape, int capacity)
     {
-        var ps = MakeBurst("CoinVFX", pos,
-            count: 20, speedMin: 2f, speedMax: 5f,
-            sizeMin: 0.08f, sizeMax: 0.18f,
-            lifetime: 0.7f, gravity: 1.5f, radius: 0.2f,
-            material: _matAdditive);
-
-        SetColor(ps, new Color(1f, 0.8f, 0f), new Color(1f, 0.4f, 0f));
+        var go = new GameObject(shape.ToString());
+        go.transform.SetParent(transform, false);
+        var ps = go.AddComponent<ParticleSystem>();
+        ps.Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear);
+        var main = ps.main;
+        main.simulationSpace = ParticleSystemSimulationSpace.World;
+        main.maxParticles = capacity;
+        main.gravityModifier = shape == Shape.Chip ? .86f : 0;
+        main.cullingMode = ParticleSystemCullingMode.AlwaysSimulate;
+        var emission = ps.emission;
+        emission.enabled = false;
+        var source = ps.shape;
+        source.enabled = false;
+        var fade = ps.colorOverLifetime;
+        fade.enabled = true;
+        var gradient = new Gradient();
+        gradient.SetKeys(new[] { new GradientColorKey(Color.white, 0), new GradientColorKey(Color.white, 1) },
+            new[] { new GradientAlphaKey(1, shape == Shape.Ring ? 0 : .38f), new GradientAlphaKey(0, 1) });
+        fade.color = gradient;
+        var size = ps.sizeOverLifetime;
+        size.enabled = true;
+        size.size = new ParticleSystem.MinMaxCurve(1, shape == Shape.Ring || shape == Shape.Dust
+            ? AnimationCurve.EaseInOut(0,.42f,1,1)
+            : AnimationCurve.EaseInOut(0,1,1,.24f));
+        var renderer = ps.GetComponent<ParticleSystemRenderer>();
+        renderer.sortingOrder = 25 + (shape == Shape.Spark ? 1 : 0);
+        var material = new Material(Shader.Find("Sprites/Default")) { mainTexture = Mask(shape) };
+        materials[(int)shape] = material;
+        renderer.sharedMaterial = material;
         ps.Play();
-        Destroy(ps.gameObject, 2f);
+        return ps;
     }
 
-    public void PlayStarVFX(Vector3 pos)
+    static Texture2D Mask(Shape shape)
     {
-        var ps = MakeBurst("StarVFX", pos,
-            count: 30, speedMin: 3f, speedMax: 9f,
-            sizeMin: 0.12f, sizeMax: 0.30f,
-            lifetime: 0.8f, gravity: 0.3f, radius: 0.35f,
-            material: _matAdditive);
-
-        SetColor(ps, new Color(1f, 1f, 0.5f), new Color(1f, 0.8f, 0f));
-
-        // Частицы немного вращаются
-        var rot = ps.rotationOverLifetime;
-        rot.enabled = true;
-        rot.x = new ParticleSystem.MinMaxCurve(0f, 0f);
-        rot.y = new ParticleSystem.MinMaxCurve(0f, 0f);
-        rot.z = new ParticleSystem.MinMaxCurve(-2f, 2f);
-
-        ps.Play();
-        Destroy(ps.gameObject, 2.5f);
+        const int n = 64;
+        var texture = new Texture2D(n,n,TextureFormat.RGBA32,false) { wrapMode = TextureWrapMode.Clamp };
+        var pixels = new Color32[n*n];
+        for (int i=0; i<pixels.Length; i++)
+        {
+            float x = Mathf.Abs((i%n + .5f)*2/n-1), y = Mathf.Abs((i/n + .5f)*2/n-1);
+            float r = Mathf.Sqrt(x*x+y*y);
+            float alpha = shape switch
+            {
+                Shape.Ring => (.075f-Mathf.Abs(r-.87f))*18,
+                Shape.Spark => (1-Mathf.Sqrt(x)-Mathf.Sqrt(y))*12,
+                Shape.Chip => (.85f-Mathf.Max(y,x*1.35f+y*.4f))*16,
+                _ => (.95f-r)*1.6f
+            };
+            pixels[i] = new Color(1,1,1,Mathf.Clamp01(alpha));
+        }
+        texture.SetPixels32(pixels);
+        texture.Apply(false,true);
+        return texture;
     }
 
-    /// <summary>
-    /// ⭐ ЭФФЕКТ АРТЕФАКТА-КЛЮЧА — СВОЙ, НЕ ЗВЁЗДНЫЙ. Раньше ключ подбирался под
-    /// <see cref="PlayStarVFX"/>, и это путало: звёзды в игре — отдельная сущность (пороги
-    /// прогрессии, выдаются на финале за задачи), а ключ — коллектибл, который идёт в картинку-мир.
-    /// Один и тот же жёлтый всплеск на две разные валюты читался как «взял звезду».
-    /// Отличаем ЦВЕТОМ (бирюза ключа против золота звезды) и характером: медленнее, легче, с
-    /// подъёмом вверх — «улетело в коллекцию», а не «рассыпалось».
-    /// </summary>
-    public void PlayArtifactVFX(Vector3 pos)
+    float Range(float min,float max) => Mathf.Lerp(min,max,(float)random.NextDouble());
+
+    static void Emit(ParticleSystem ps, Vector3 p, Vector3 v, float size, float life, Color color, float angle=0)
     {
-        var ps = MakeBurst("ArtifactVFX", pos,
-            count: 26, speedMin: 2f, speedMax: 6f,
-            sizeMin: 0.10f, sizeMax: 0.26f,
-            lifetime: 1.1f, gravity: -0.35f, radius: 0.3f,
-            material: _matAdditive);
+        ps.Emit(new ParticleSystem.EmitParams {
+            position=p + Vector3.back*.38f, velocity=v, startSize=size, startLifetime=life,
+            startColor=color, rotation=angle
+        },1);
+    }
 
-        SetColor(ps, new Color(0.65f, 1f, 0.98f), new Color(0.15f, 0.75f, 0.85f));
+    void Scatter(Vector3 p, int count, float power)
+    {
+        for (int i=0;i<count;i++)
+        {
+            float side = i%2==0 ? 1 : -1;
+            var velocity = new Vector3(side*Range(.55f,1.9f),Range(.7f,1.9f),0)*power;
+            Emit(chips,p,velocity,Range(.06f,.13f)*power,.42f,
+                i%3==0 ? new Color(.45f,.34f,.26f) : new Color(.95f,.8f,.55f),Range(0,180));
+            if (i%3 != 2)
+                Emit(dust,p, new Vector3(velocity.x,.42f,0),Range(.31f,.54f)*power,
+                    Range(.27f,.43f),new Color(1,.91f,.74f,.54f));
+        }
+    }
 
-        var rot = ps.rotationOverLifetime;
-        rot.enabled = true;
-        rot.z = new ParticleSystem.MinMaxCurve(-1.5f, 1.5f);
+    void Flash(Vector3 p, Color tint, float scale, int count)
+    {
+        Prepare();
+        Emit(rings,p,Vector3.zero,scale,.24f,tint);
+        for (int i=0;i<count;i++)
+        {
+            float a = (i+Range(-.25f,.25f))*2*Mathf.PI/count;
+            var dir = new Vector3(Mathf.Cos(a),Mathf.Sin(a),0);
+            Emit(sparks,p+dir*.12f,dir*Range(.9f,2.1f)*scale,Range(.19f,.38f)*scale,
+                Range(.23f,.47f),i%3==0 ? Color.white : tint,Range(-18,18));
+        }
+    }
 
-        ps.Play();
-        Destroy(ps.gameObject, 2.5f);
+    void OnGrip(int pad, Vector3 p)
+    {
+        if (gripSparks==0 || (GameManager.Instance && GameManager.Instance.State!=GameState.Playing)) return;
+        Flash(p,pad==0 ? new Color(.18f,.85f,1) : new Color(1,.32f,.22f),.82f,gripSparks);
+        Scatter(p+Vector3.down*.17f,4,.86f);
+    }
+
+    public void PlayJointBreakVFX(Vector3 p) => Flash(p,new Color(1,.38f,.16f),1.16f,10);
+    public void PlayCoinVFX(Vector3 p) => Flash(p,Gold,.92f,9);
+    public void PlayStarVFX(Vector3 p) => Flash(p,Gold,1.32f,14);
+    public void PlayKeyGlints(Vector3 p)
+    {
+        Prepare();
+        float side = Range(0,1) < .5f ? -1 : 1;
+        Emit(sparks,p+new Vector3(side*.24f,Range(-.21f,.31f),0),Vector3.up*.29f,.19f,.58f,Gold);
+        Emit(sparks,p+new Vector3(-side*.2f,Range(-.26f,.27f),0),Vector3.up*.2f,.13f,.43f,Color.white);
+    }
+
+    public void PlayArtifactVFX(Vector3 p)
+    {
+        Flash(p,Gold,1.34f,14);
+        Emit(sparks,p,Vector3.up*.56f,.92f,.38f,Color.white);
+    }
+
+    public void PlayLanding(Vector3 point)
+    {
+        Prepare();
+        Scatter(point,12,1.52f);
+    }
+
+    public void PlayPlatform(SpriteRenderer[] tiles, bool active)
+    {
+        int remaining = 14;
+        foreach (var tile in tiles)
+        {
+            if (!tile || !tile.isVisible) continue;
+            Prepare();
+            var b = tile.bounds;
+            var p = new Vector3(b.center.x,b.max.y-.07f,b.center.z);
+            if (!active) Scatter(p,3,.9f);
+            for (int i=0;i<3;i++)
+                Emit(sparks,p+Vector3.right*Range(-b.extents.x,b.extents.x),
+                    Vector3.up*(active ? 1 : -1)*Range(.6f,1.45f),Range(.16f,.31f),.35f,active ? Mint : Color.white);
+            if (--remaining==0) break;
+        }
     }
 
     public void PlayWinVFX()
     {
-        // Canvas поверх ВСЕГО UI — UI Images всегда рендерятся правильно
-        var canvasGO           = new GameObject("WinVFXCanvas");
-        var canvas             = canvasGO.AddComponent<UnityEngine.Canvas>();
-        canvas.renderMode      = UnityEngine.RenderMode.ScreenSpaceOverlay;
-        canvas.sortingOrder    = 999;
-
-        var scaler             = canvasGO.AddComponent<UnityEngine.UI.CanvasScaler>();
-        scaler.uiScaleMode     = UnityEngine.UI.CanvasScaler.ScaleMode.ConstantPixelSize;
-
-        StartCoroutine(SpawnConfettiUI(canvasGO.transform));
-        Destroy(canvasGO, 7f);
-    }
-
-    // ─── Builders ────────────────────────────────────────────────────────────
-    private ParticleSystem MakeBurst(string name, Vector3 pos,
-        int count, float speedMin, float speedMax,
-        float sizeMin, float sizeMax, float lifetime,
-        float gravity, float radius, Material material)
-    {
-        var go = new GameObject(name);
-        go.transform.position = pos;
-        var ps = go.AddComponent<ParticleSystem>();
-        ps.Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear);
-
-        var main             = ps.main;
-        main.duration        = 0.2f;
-        main.loop            = false;
-        main.startLifetime   = new ParticleSystem.MinMaxCurve(lifetime * 0.6f, lifetime);
-        main.startSpeed      = new ParticleSystem.MinMaxCurve(speedMin, speedMax);
-        main.startSize       = new ParticleSystem.MinMaxCurve(sizeMin, sizeMax);
-        main.gravityModifier = gravity;
-        main.simulationSpace = ParticleSystemSimulationSpace.World;
-
-        var em = ps.emission;
-        em.rateOverTime = 0;
-        em.SetBursts(new[] { new ParticleSystem.Burst(0f, (short)count) });
-
-        var sh      = ps.shape;
-        sh.shapeType = ParticleSystemShapeType.Sphere;
-        sh.radius    = radius;
-
-        // Плавное затухание
-        var col     = ps.colorOverLifetime;
-        col.enabled = true;
-        var g       = new Gradient();
-        g.SetKeys(
-            new[] { new GradientColorKey(Color.white, 0f), new GradientColorKey(Color.white, 1f) },
-            new[] { new GradientAlphaKey(1f, 0f), new GradientAlphaKey(1f, 0.6f), new GradientAlphaKey(0f, 1f) });
-        col.color = g;
-
-        var r      = ps.GetComponent<ParticleSystemRenderer>();
-        r.material = material;
-
-        return ps;
-    }
-
-    // ─── UI Confetti ─────────────────────────────────────────────────────────
-    private static readonly Color[] ConfettiColors =
-    {
-        new Color(1f, 0.25f, 0.35f),  // розовый
-        new Color(0.3f, 0.75f, 1f),   // голубой
-        new Color(1f, 0.85f, 0.1f),   // жёлтый
-        new Color(0.45f, 1f, 0.35f),  // зелёный
-        new Color(1f, 0.55f, 0.1f),   // оранжевый
-        new Color(0.85f, 0.3f, 1f),   // фиолетовый
-        new Color(1f, 1f, 1f),        // белый
-    };
-
-    private System.Collections.IEnumerator SpawnConfettiUI(Transform canvasRoot)
-    {
-        int total = 90; // количество конфетти
-        for (int i = 0; i < total; i++)
+        if (!confetti)
         {
-            SpawnOneConfetti(canvasRoot);
-            yield return new WaitForSecondsRealtime(0.04f); // стаггер 40мс
+            var go = new GameObject("FinishConfetti",typeof(Canvas));
+            var canvas = go.GetComponent<Canvas>();
+            canvas.renderMode = RenderMode.ScreenSpaceOverlay;
+            canvas.sortingOrder = 999;
+            var layer = new GameObject("Paper", typeof(RectTransform), typeof(CanvasRenderer));
+            layer.transform.SetParent(go.transform, false);
+            confetti = layer.AddComponent<FinishConfetti>();
+            confetti.rectTransform.anchorMin = Vector2.zero;
+            confetti.rectTransform.anchorMax = Vector2.one;
+            confetti.rectTransform.sizeDelta = Vector2.zero;
         }
-    }
-
-    private void SpawnOneConfetti(Transform parent)
-    {
-        var go = new GameObject("C", typeof(UnityEngine.RectTransform));
-        go.transform.SetParent(parent, false);
-
-        var rt         = go.GetComponent<UnityEngine.RectTransform>();
-        float w        = Random.Range(8f, 18f);
-        float h        = Random.Range(6f, 14f);
-        rt.sizeDelta   = new Vector2(w, h);
-        rt.anchorMin   = rt.anchorMax = Vector2.zero;
-        // Стартуют выше экрана в случайной X позиции
-        rt.anchoredPosition = new Vector2(
-            Random.Range(0f, Screen.width),
-            Screen.height + Random.Range(10f, 120f));
-
-        var img        = go.AddComponent<UnityEngine.UI.Image>();
-        img.color      = ConfettiColors[Random.Range(0, ConfettiColors.Length)];
-        img.raycastTarget = false;
-
-        float speed    = Random.Range(350f, 700f);
-        float rotSpeed = Random.Range(-200f, 200f);
-        float drift    = Random.Range(-60f, 60f);
-
-        StartCoroutine(AnimateConfetti(rt, speed, rotSpeed, drift));
-    }
-
-    private static System.Collections.IEnumerator AnimateConfetti(
-        UnityEngine.RectTransform rt, float speed, float rotSpeed, float drift)
-    {
-        while (rt != null)
-        {
-            float dt = Time.unscaledDeltaTime;
-            rt.anchoredPosition += new Vector2(drift * dt, -speed * dt);
-            rt.Rotate(0f, 0f, rotSpeed * dt);
-            speed  += 80f * dt; // ускорение от "гравитации"
-            drift  *= (1f - dt * 0.8f); // дрейф затухает
-
-            if (rt.anchoredPosition.y < -80f) break;
-            yield return null;
-        }
-        if (rt != null) Destroy(rt.gameObject);
-    }
-
-    private static void SetColor(ParticleSystem ps, Color from, Color to)
-    {
-        var col     = ps.colorOverLifetime;
-        col.enabled = true;
-        var g       = new Gradient();
-        g.SetKeys(
-            new[] { new GradientColorKey(from, 0f), new GradientColorKey(to, 0.5f), new GradientColorKey(to, 1f) },
-            new[] { new GradientAlphaKey(1f, 0f), new GradientAlphaKey(1f, 0.65f), new GradientAlphaKey(0f, 1f) });
-        col.color = g;
-    }
-
-    // ─── Texture ─────────────────────────────────────────────────────────────
-    /// <summary>Круглая мягкая текстура — вместо квадратных дефолтных частиц.</summary>
-    private static Texture2D CreateCircleTexture(int size)
-    {
-        var tex    = new Texture2D(size, size, TextureFormat.RGBA32, false);
-        float half = size * 0.5f;
-
-        for (int y = 0; y < size; y++)
-        {
-            for (int x = 0; x < size; x++)
-            {
-                float dist  = Vector2.Distance(new Vector2(x + 0.5f, y + 0.5f),
-                                               new Vector2(half, half));
-                float t     = Mathf.Clamp01(dist / half);
-                // Плавный спад от центра к краям
-                float alpha = Mathf.Pow(1f - t, 1.8f);
-                tex.SetPixel(x, y, new Color(1f, 1f, 1f, alpha));
-            }
-        }
-
-        tex.Apply();
-        tex.wrapMode = TextureWrapMode.Clamp;
-        return tex;
-    }
-
-    private static Material CreateMaterial(string shaderName, Texture2D tex)
-    {
-        var shader = Shader.Find(shaderName);
-        // Фолбэк если шейдер не найден
-        if (shader == null) shader = Shader.Find("Particles/Standard Unlit");
-        var mat        = new Material(shader);
-        mat.mainTexture = tex;
-        return mat;
+        confetti.Fire();
     }
 }

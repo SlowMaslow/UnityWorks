@@ -15,7 +15,7 @@ public static class ArcadeUIBuilder
     const string Root="Assets/Prefabs/UI";
     static readonly Color Ink=Hex("101F3D"), Panel=Hex("213B68"), Paper=Hex("FFF3D5"), Gold=Hex("FFCA55"), Teal=Hex("54D6C2"), Coral=Hex("FF7B77");
     static Font font, display;
-    static Sprite rounded, backdrop;
+    static Sprite rounded;
     static GameObject buttonAsset;
     static GameObject tutorialAsset,highlightAsset,highlightCanvasAsset;
     static Color Hex(string value) {ColorUtility.TryParseHtmlString("#"+value,out var c);return c;}
@@ -219,13 +219,55 @@ public static class ArcadeUIBuilder
         var canvas=layer.GetComponent<Canvas>();canvas.renderMode=RenderMode.ScreenSpaceOverlay;canvas.sortingOrder=50;
         highlightCanvasAsset=Save(layer,"TutorialOverlay");
     }
+    static void ConfigureLandscape(RectTransform root)
+    {
+        Stretch(root);
+        var motion=root.gameObject.AddComponent<MenuLandscape>();
+        var hills=Image("Mountains",root,Vector2.zero,Vector2.zero,new Color32(210,222,245,255),false);
+        hills.sprite=AssetDatabase.LoadAssetAtPath<Sprite>("Assets/Art/UI/Loading/ForestBackground.png");
+        motion.mountains=hills.rectTransform;
+        var fit=hills.gameObject.AddComponent<AspectRatioFitter>();
+        fit.aspectMode=AspectRatioFitter.AspectMode.EnvelopeParent;
+        fit.aspectRatio=hills.sprite.rect.width/hills.sprite.rect.height;
+
+        var texture=AssetDatabase.LoadAssetAtPath<Texture2D>("Assets/Art/UI/MenuClouds.png");
+        motion.clouds=new RectTransform[4];
+        float[] heights={.81f,.94f,.85f,.97f};
+        for(int i=0;i<4;i++)
+        {
+            var r=Rect("Cloud"+i,root,Vector2.zero,Vector2.zero);
+            float w=i%2==0?.33f:.42f;
+            r.anchorMin=new Vector2(.5f-w/2,heights[i]-.07f);
+            r.anchorMax=new Vector2(.5f+w/2,heights[i]+.07f);
+            var cloud=r.gameObject.AddComponent<RawImage>();
+            cloud.texture=texture;
+            cloud.uvRect=new UnityEngine.Rect(i>=2?1:0,i==0||i==3?.5f:0,i>=2?-1:1,.5f);
+            cloud.color=new Color(1,1,1,i%2==0?.51f:.72f);
+            cloud.raycastTarget=false;
+            motion.clouds[i]=r;
+        }
+        var fir=Image("Fir",root,Vector2.zero,Vector2.zero,Color.white,false);
+        fir.sprite=AssetDatabase.LoadAssetAtPath<Sprite>("Assets/Art/UI/MenuFir.png");
+        motion.branches=fir.rectTransform;
+        Stretch(motion.branches);
+        var dust=Rect("SunlitDust",root,Vector2.zero,Vector2.zero);
+        Stretch(dust);
+        var atmosphere=dust.gameObject.AddComponent<LoadingAtmosphere>();
+        atmosphere.particleCount=24;
+        atmosphere.particleTint=new Color(1,.89f,.52f,.62f);
+        atmosphere.sunPosition=new Vector2(.04f,.85f);
+        atmosphere.sunRadius=.45f;
+        atmosphere.sunlight=new Color(1,.81f,.44f,.24f);
+        atmosphere.riseSpeed=.018f;
+        atmosphere.raycastTarget=false;
+    }
     static GameObject CanvasRoot(string name,bool menu,out RectTransform safe)
     {
         var go=new GameObject(name,typeof(RectTransform),typeof(Canvas),typeof(CanvasScaler),typeof(GraphicRaycaster),typeof(CanvasGroup));
         var canvas=go.GetComponent<Canvas>();canvas.renderMode=RenderMode.ScreenSpaceOverlay;
         var scaler=go.GetComponent<CanvasScaler>();scaler.uiScaleMode=CanvasScaler.ScaleMode.ScaleWithScreenSize;
         scaler.referenceResolution=new Vector2(960,720);scaler.matchWidthOrHeight=.5f;
-        if(menu){var bg=Image("Backdrop",go.transform,Vector2.zero,Vector2.zero,Color.white,false);bg.sprite=backdrop;Stretch((RectTransform)bg.transform);}
+        if(menu) ConfigureLandscape(Rect("Backdrop",go.transform,Vector2.zero,Vector2.zero));
         safe=Rect("SafeArea",go.transform,Vector2.zero,Vector2.zero);Stretch(safe);safe.gameObject.AddComponent<SafeArea>();
         go.AddComponent<SceneController>();return go;
     }
@@ -245,18 +287,14 @@ public static class ArcadeUIBuilder
         Label("CoinIcon",wallet.transform,"●",new Vector2(40,40),new Vector2(-48,0),29,Gold);
         var coins=Label("Coins",wallet.transform,"0",new Vector2(90,40),new Vector2(20,0),23,Paper);Set(ui,"CoinsUI",coins);
         var main=Rect("MainMenu",safe,new Vector2(880,660),Vector2.zero);main.gameObject.AddComponent<UIFit>();
-        Label("Tagline",safe,"ХВАТАЙСЯ. КАЧАЙСЯ. ПОБЕЖДАЙ.",new Vector2(600,28),new Vector2(0,247),17,Teal);
-        var title=Label("Logo",safe,"CLIMB UP",new Vector2(680,130),new Vector2(0,158),100,Paper,true);
+        var title=Label("Logo",safe,"CLIMB UP",new Vector2(680,130),new Vector2(0,112),100,Paper,true);
         title.transform.localEulerAngles=new Vector3(0,0,3);
         var shadow=title.gameObject.AddComponent<Shadow>();shadow.effectColor=Ink;shadow.effectDistance=new Vector2(0,-7);
-        Label("Subtitle",safe,"Большое приключение начинается с одного захвата",new Vector2(700,40),new Vector2(0,62),19,Hex("BBD1F4"));
+        var outline=title.gameObject.AddComponent<Outline>();outline.effectColor=Ink;outline.effectDistance=new Vector2(3,-3);
         var menu=go.AddComponent<MenuView>();
         menu.play=Button("Play",safe,"ИГРАТЬ  ›",new Vector2(402,82),new Vector2(0,-27),Gold,32);
         menu.wardrobe=Button("Wardrobe",safe,"ГАРДЕРОБ",new Vector2(193,64),new Vector2(-105,-119),Teal,20);
         menu.collection=Button("Collection",safe,"КОЛЛЕКЦИЯ",new Vector2(193,64),new Vector2(105,-119),Coral,20);
-        menu.progress=Label("Progress",safe,"УРОВЕНЬ 01 / 12",new Vector2(430,32),new Vector2(0,-214),17,Paper);
-        var collectionProgress=Label("CollectionProgress",safe,"КЛЮЧИ 0 / 36",new Vector2(430,28),new Vector2(0,-249),15,Hex("A9C3E8"));
-        Label("Footer",safe,"НОВЫЕ МИРЫ • НОВЫЕ ОБРАЗЫ • НОВЫЕ ВЕРШИНЫ",new Vector2(800,30),new Vector2(0,-313),13,Hex("819ECB"));
         foreach(Transform child in safe.Cast<Transform>().ToArray())
             if(child!=main && child!=wallet.transform) child.SetParent(main,false);
         var detailView=Instance<LevelDetailView>(detail,safe);Stretch((RectTransform)detailView.transform);
@@ -281,7 +319,7 @@ public static class ArcadeUIBuilder
         Set(shop,"coinsLabel",wardrobeCoins);Set(shop,"statusLabel",status);Set(shop,"scroll",skinScroll);SetArray(shop,"tabs",tabs);
         UnityEventTools.AddPersistentListener(closeWardrobe.onClick,shop.Close);
         var collectionView=Instance<CollectionView>(collection,safe);Stretch((RectTransform)collectionView.transform);
-        var collect=go.AddComponent<CollectionController>();menu.collectibles=collect;Set(collect,"view",collectionView);Set(collect,"buttonProgress",collectionProgress);
+        var collect=go.AddComponent<CollectionController>();menu.collectibles=collect;Set(collect,"view",collectionView);
         levelOverlay.SetActive(false);wardrobe.SetActive(false);detailView.gameObject.SetActive(false);collectionView.gameObject.SetActive(false);
         return Save(go,"MenuUI");
     }
@@ -405,15 +443,12 @@ public static class ArcadeUIBuilder
             texture.Apply();File.WriteAllBytes(path,texture.EncodeToPNG());Object.DestroyImmediate(texture);
         }
         AssetDatabase.Refresh();
-        foreach(string asset in new[]{path,"Assets/Art/UI/ArcadeBackdrop.png"})
-        {
-            var importer=(TextureImporter)AssetImporter.GetAtPath(asset);importer.textureType=TextureImporterType.Sprite;
-            importer.spriteImportMode=SpriteImportMode.Single;importer.mipmapEnabled=false;importer.alphaIsTransparency=true;
-            importer.textureCompression=TextureImporterCompression.Uncompressed;
-            if(asset==path) importer.spriteBorder=new Vector4(24,24,24,24);
-            importer.SaveAndReimport();
-        }
-        rounded=AssetDatabase.LoadAssetAtPath<Sprite>(path);backdrop=AssetDatabase.LoadAssetAtPath<Sprite>("Assets/Art/UI/ArcadeBackdrop.png");
+        var importer=(TextureImporter)AssetImporter.GetAtPath(path);importer.textureType=TextureImporterType.Sprite;
+        importer.spriteImportMode=SpriteImportMode.Single;importer.mipmapEnabled=false;importer.alphaIsTransparency=true;
+        importer.textureCompression=TextureImporterCompression.Uncompressed;
+        importer.spriteBorder=new Vector4(24,24,24,24);
+        importer.SaveAndReimport();
+        rounded=AssetDatabase.LoadAssetAtPath<Sprite>(path);
         font=Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");display=AssetDatabase.LoadAssetAtPath<Font>("Assets/Fonts/FredokaOne-Regular.ttf");
     }
     [MenuItem("ClimbUp/UI/Create arcade prefab set (once)")]

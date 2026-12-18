@@ -32,6 +32,7 @@ public class WinScript : MonoBehaviour
 
     private void Update()
     {
+        if (ClimbUp.Tutorial.TutorialPlayer.Active) return;
         if (WinValue >= 2)
         {
             _wasActive = true;

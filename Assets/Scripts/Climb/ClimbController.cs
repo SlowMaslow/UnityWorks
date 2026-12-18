@@ -104,6 +104,11 @@ public partial class ClimbController : MonoBehaviour
     public Vector3 handBallLocalPos = new Vector3(0.02f, 0.05f, 0.04f);
     [Tooltip("Мировой диаметр шара в руке.")]
     public float handBallSize = 0.45f;
+    [SerializeField] Mesh gripMesh;
+    [SerializeField] Material gripMaterial;
+    readonly Renderer[] gripRenderers = new Renderer[2];
+    readonly float[] gripPulse = new float[2];
+    MaterialPropertyBlock gripProperties;
 
     [Header("Старт / захват")]
     [Tooltip("Максимальная дистанция вниз для поиска стартовой платформы под пэдом.")]
@@ -371,14 +376,16 @@ public partial class ClimbController : MonoBehaviour
             // Шар = КОНТРОЛЛЕР: самостоятельный объект ровно в позиции пэда (жёстко, без люфта).
             if (hidePadVisual)
             {
-                var ball = GameObject.CreatePrimitive(PrimitiveType.Sphere);
+                var ball = new GameObject("Grip", typeof(MeshFilter), typeof(MeshRenderer));
                 ball.name = $"HandBall_{(i==0?"L":"R")}";
-                Destroy(ball.GetComponent<Collider>());
-                ball.transform.SetParent(null);
+                var renderer = ball.GetComponent<MeshRenderer>();
+                ball.GetComponent<MeshFilter>().sharedMesh = gripMesh ? gripMesh : padRb[i].GetComponent<MeshFilter>().sharedMesh;
+                renderer.sharedMaterial = gripMaterial ? gripMaterial : padRend[i].sharedMaterial;
+                gripRenderers[i] = renderer;
                 ball.transform.position   = padRb[i].position;
                 ball.transform.localScale = Vector3.one * handBallSize;
-                ball.GetComponent<Renderer>().material.color = padColors[i];
                 _handBalls[i] = ball.transform;
+                UpdateGripVisual(i);
             }
             _armIK[i] = ik;
         }
@@ -495,6 +502,7 @@ public partial class ClimbController : MonoBehaviour
     /// ⚠️ Событие только СООБЩАЕТ, ни на что не влияет: подписчиков может не быть вовсе.
     /// </summary>
     public static event System.Action<int, Vector3> PadGripped;
+    public static event System.Action GripBroken;
 
     private void SetState(int i, PadState s)
     {
@@ -503,6 +511,7 @@ public partial class ClimbController : MonoBehaviour
                       $"BODY_Y={bodyRb.position.y:F2}  tilt={bodyRb.transform.eulerAngles.z:F0}°  t={Time.time:F1}");
         bool newGrip = s == PadState.Gripped && state[i] != PadState.Gripped;
         state[i] = s;
+        if (newGrip) gripPulse[i] = .21f;
         if (newGrip && PadGripped != null) PadGripped(i, padRb[i].position);
         var rb = padRb[i];
         switch (s)
@@ -749,6 +758,28 @@ public partial class ClimbController : MonoBehaviour
         if (breakEnabled && breakTimer >= breakHoldTime) TriggerBreak();
     }
 
+    void UpdateGripVisual(int i)
+    {
+        var ball = _handBalls[i];
+        if (!ball) return;
+        if (!gripRenderers[i]) gripRenderers[i] = ball.GetComponent<Renderer>();
+        gripPulse[i] = Mathf.Max(0, gripPulse[i] - Time.deltaTime);
+        float pulse = broken ? 0 : gripPulse[i] / .21f;
+        float squash = .095f * Mathf.Sin((1-pulse)*Mathf.PI*2) * pulse;
+        ball.position = padRb[i].position;
+        ball.localScale = new Vector3(1+squash*.65f, 1-squash, 1)*handBallSize;
+        gripProperties ??= new MaterialPropertyBlock();
+        gripProperties.SetColor("_Color", broken ? Color.gray : padColors[i]);
+        gripProperties.SetFloat("_Charge", broken ? 0 : state[i] == PadState.Gripped ? 1 : state[i] == PadState.Dragging ? .4f : 0);
+        gripProperties.SetFloat("_Flash", pulse);
+        gripRenderers[i].SetPropertyBlock(gripProperties);
+    }
+
+    void OnDestroy()
+    {
+        foreach (var ball in _handBalls) if (ball) Destroy(ball.gameObject);
+    }
+
     private void LateUpdate()
     {
         if (visualRig == null) return;
@@ -756,7 +787,7 @@ public partial class ClimbController : MonoBehaviour
         {
             _ragdoll.ApplyPose();
             for (int i = 0; i < 2; i++)
-                if (_handBalls[i] != null) _handBalls[i].position = padRb[i].position;
+                UpdateGripVisual(i);
             return; // Neither arm IK nor procedural leg swing may overwrite physics.
         }
 
@@ -826,8 +857,7 @@ public partial class ClimbController : MonoBehaviour
         {
             if (_handBalls[i] == null) continue;
             // Шар = контроллер (на поверхности). Кисть доснаплена так, что её ладонь = контроллер → шар в ладони.
-            _handBalls[i].position   = padRb[i].position;
-            _handBalls[i].localScale = Vector3.one * handBallSize;
+            UpdateGripVisual(i);
         }
 
         _legSwing?.Solve();
@@ -858,6 +888,7 @@ public partial class ClimbController : MonoBehaviour
         }
 
         broken = true;
+        GripBroken?.Invoke();
         draggingPad = -1;
         // 2.5D-кувырок: вращение только вокруг Z (в плоскости экрана), позиция Z заморожена.
         bodyRb.constraints = RigidbodyConstraints.FreezePositionZ
@@ -877,8 +908,8 @@ public partial class ClimbController : MonoBehaviour
 
         if (VFXManager.Instance != null)
         {
-            var mid = (padRb[0].position + padRb[1].position) * 0.5f;
-            VFXManager.Instance.PlayJointBreakVFX(mid);
+            foreach (var pad in padRb)
+                VFXManager.Instance.PlayJointBreakVFX(pad.position);
         }
 
         _failRoutine = StartCoroutine(FailWhenFallen());

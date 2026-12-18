@@ -9,6 +9,7 @@ public sealed class CollectionRewardView : MonoBehaviour
     public Image tileTemplate;
     public RectTransform flyingKeyTemplate, keySource, flightLayer;
     public Text progress, message;
+    public Text rewardTitle, rewardSubtitle;
     [Header("Key flight")]
     [Min(.1f)] public float flightDuration = .95f;
     [Min(0)] public float anticipationDuration = .25f;
@@ -26,8 +27,8 @@ public sealed class CollectionRewardView : MonoBehaviour
         progressFill.transform.parent.gameObject.SetActive(!excluded);
         if(excluded)
         {
-            progress.text="ТЕСТОВЫЙ МИР";
-            message.text="Коллекция этого мира появится позже";
+            progress.SetLocalized("TEST WORLD", "ТЕСТОВЫЙ МИР");
+            message.SetLocalized("Collection coming soon", "Коллекция этого мира появится позже");
             return;
         }
         var db=CollectionDatabase.Instance;
@@ -51,12 +52,16 @@ public sealed class CollectionRewardView : MonoBehaviour
             foreach(var g in tile.GetComponentsInChildren<Graphic>())g.enabled=order[i]>=opened;
         }
         SetProgress(before);
-        message.text=after>before ? "+"+(after-before)+" НОВЫХ КЛЮЧЕЙ" : after>=total ? "КОЛЛЕКЦИЯ СОБРАНА!" : "ЭТИ КЛЮЧИ УЖЕ В КОЛЛЕКЦИИ";
-        if(after==before && result.artifactsCollected==0 && after<total)message.text="Собирай ключи, чтобы открыть картинку";
+        if (after > before) message.SetLocalized($"NEW KEYS: +{after-before}", $"НОВЫЕ КЛЮЧИ: +{after-before}");
+        else if (after >= total) ShowComplete();
+        else if (result.artifactsCollected == 0) message.SetLocalized("Collect keys to reveal the picture", "Собирай ключи, чтобы открыть картинку");
+        else message.SetLocalized("KEYS ALREADY COLLECTED", "ЭТИ КЛЮЧИ УЖЕ В КОЛЛЕКЦИИ");
     }
+    void ShowComplete() => message.SetLocalized("COLLECTION COMPLETE!", "КОЛЛЕКЦИЯ СОБРАНА!");
     void SetProgress(int count)
     {
-        progress.text=count+" / "+total;
+        string value = count+" / "+total;
+        progress.SetLocalized(value, value);
         float fraction=Mathf.Clamp01(count/(float)total);
         var fillRect=progressFill.rectTransform;
         fillRect.anchorMin=Vector2.zero;
@@ -77,7 +82,8 @@ public sealed class CollectionRewardView : MonoBehaviour
             key.SetAsLastSibling();
             Vector3 start=flightLayer.InverseTransformPoint(keySource.position);
             Vector3 finish=flightLayer.InverseTransformPoint(destination.position);
-            message.text="НОВЫЙ КЛЮЧ  "+(count-before)+" / "+(after-before);
+            string step = $"{count-before} / {after-before}";
+            message.SetLocalized("NEW KEY  "+step, "НОВЫЙ КЛЮЧ  "+step);
             float elapsed=0;
             key.localPosition=start;
             while(elapsed<anticipationDuration)
@@ -98,7 +104,20 @@ public sealed class CollectionRewardView : MonoBehaviour
                 yield return null;
             }
             key.localPosition=finish;
-            yield return new WaitForSecondsRealtime(.12f);
+            if (end > first)
+            {
+                elapsed = 0;
+                const float turnDuration = .29f;
+                while (elapsed < turnDuration)
+                {
+                    elapsed += Time.unscaledDeltaTime;
+                    float t = Mathf.Clamp01(elapsed / turnDuration);
+                    key.localRotation = Quaternion.Euler(0, 0, -90 * Mathf.SmoothStep(0, 1, t));
+                    key.localScale = Vector3.one * (1.1f - .28f * Mathf.Sin(Mathf.PI * t));
+                    yield return null;
+                }
+            }
+            else yield return new WaitForSecondsRealtime(.12f);
             Destroy(key.gameObject);
             for(int rank=first;rank<end;rank++)
             {
@@ -121,6 +140,11 @@ public sealed class CollectionRewardView : MonoBehaviour
             yield return new WaitForSecondsRealtime(.18f);
         }
         SetProgress(after);
-        message.text=after>=total ? "КАРТИНКА СОБРАНА — МИР ОТКРЫТ!" : after>before ? "Открыто ячеек: +"+(CollectionReveal.OpenCount(after,total,pieces)-CollectionReveal.OpenCount(before,total,pieces)) : message.text;
+        if (after >= total) ShowComplete();
+        else if (after > before)
+        {
+            int opened = CollectionReveal.OpenCount(after,total,pieces)-CollectionReveal.OpenCount(before,total,pieces);
+            message.SetLocalized($"Tiles unlocked: +{opened}", $"Открыто ячеек: +{opened}");
+        }
     }
 }

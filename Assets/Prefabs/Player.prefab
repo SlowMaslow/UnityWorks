@@ -90,6 +90,8 @@ MonoBehaviour:
   hidePadVisual: 1
   handBallLocalPos: {x: 0, y: 0.025, z: 0.08}
   handBallSize: 0.36
+  gripMesh: {fileID: 4300000, guid: a12e97b3de659a44989d921fa18e78a3, type: 2}
+  gripMaterial: {fileID: 2100000, guid: 071c10c917db50a449e178c11cf227bd, type: 2}
   startSnapRange: 0.36
   grabTolerance: 0.15
   handReach: 0
@@ -97,6 +99,8 @@ MonoBehaviour:
   showArmLines: 0
   debugLog: 0
   debugVerbose: 0
+  enableFallRagdoll: 1
+  ragdollSpinScale: 0.45
   spawnPadHalfSpread: 0.5
 --- !u!114 &3206093109535588886
 MonoBehaviour:

@@ -32,6 +32,10 @@ namespace ClimbUp.Tutorial
         [SerializeField] private float dismissFadeDuration    = 0.4f;
 
         // ─── Runtime state ───────────────────────────────────────────────────
+        public static TutorialPlayer Active { get; private set; }
+        private RectTransform _ghost;
+        private Text _dot;
+        private float _gestureTime;
         private int       _currentIndex = -1;
         private TutorialStep _currentStep;
         private float     _autoAdvanceAt = -1f;
@@ -66,16 +70,19 @@ namespace ClimbUp.Tutorial
             TutorialInputGate.ResetAll();
             TutorialUIVisibility.Instance?.RestoreAll();
 
-            if (sequence == null) { enabled = false; return; }
+            if (sequence == null || LevelLoader.PendingLevel != 1) { enabled = false; return; }
             if (respectCompleteFlag && IsAlreadyComplete(sequence))
             {
                 enabled = false;
                 return;
             }
 
+            Active = this;
+            GameLanguage.Changed += RefreshText;
             _cam = Camera.main;
             var canvasGO = GameObject.Find(mainCanvasName);
-            _canvas = canvasGO?.GetComponent<Canvas>() ?? FindFirstObjectByType<Canvas>();
+            _canvas = canvasGO ? canvasGO.GetComponent<Canvas>() : FindFirstObjectByType<UIController>()?.GetComponent<Canvas>();
+            if (_canvas) TutorialInputGate.MainCanvasName = _canvas.name;
 
             StartCoroutine(StartDeferred());
         }
@@ -86,6 +93,11 @@ namespace ClimbUp.Tutorial
             yield return null;
 
             _ringCanvas = CreateRingCanvas();
+            _ghost = BuildCheckpointIndicator(Color.white);
+            _dot = _ghost.GetComponentInChildren<Text>();
+            _dot.text = "●";
+            _dot.raycastTarget = false;
+            _ghost.gameObject.SetActive(false);
             BuildPanelUI();
             TutorialUIVisibility.Instance?.BindTutorial(_panel, _ringCanvas.gameObject);
 
@@ -108,7 +120,7 @@ namespace ClimbUp.Tutorial
             _currentStep.condition?.Tick(dt);
 
             // Тикаем активный action и продвигаем очередь
-            if (_currentStep.actions != null && _enteredActions.Count > 0)
+            if (_currentStep != null && _currentStep.actions != null && _actionIndex < _currentStep.actions.Length && _enteredActions.Count > 0)
             {
                 var current = _enteredActions[_enteredActions.Count - 1];
                 if (current != null && !current.IsDone)
@@ -123,6 +135,12 @@ namespace ClimbUp.Tutorial
             if (_autoAdvanceAt > 0 && Time.unscaledTime >= _autoAdvanceAt)
                 Advance();
 
+        }
+
+        private void LateUpdate()
+        {
+            if (!_running || _currentStep == null) return;
+            AnimateGesture();
             // Подсветки следуют за целями (с учётом offset на TutorialTarget)
             foreach (var h in _activeHighlights)
             {
@@ -131,7 +149,42 @@ namespace ClimbUp.Tutorial
             }
         }
 
-        private void OnDisable() => TutorialUIVisibility.Instance?.RestoreAll();
+        private void AnimateGesture()
+        {
+            var from = TutorialTarget.FindComponent(_currentStep.dragFrom);
+            var to = TutorialTarget.FindComponent(_currentStep.dragTo);
+            if (!from || !to || Input.GetMouseButton(0))
+            {
+                _ghost.gameObject.SetActive(false);
+                _gestureTime = 0;
+                return;
+            }
+
+            _gestureTime += Time.unscaledDeltaTime;
+            float phase = Mathf.Repeat(_gestureTime, 2f);
+            float progress = Mathf.SmoothStep(0, 1, Mathf.InverseLerp(.32f, 1.38f, phase));
+            float alpha = Mathf.Clamp01(phase * 6) * Mathf.Clamp01((1.7f - phase) * 5);
+            var point = Vector3.Lerp(from.WorldPosition, to.WorldPosition, progress);
+            point.y += .2f * Mathf.Sin(Mathf.PI * progress);
+            MoveRingToWorld(_ghost, point);
+            _ghost.localScale = Vector3.one * (.32f * Mathf.Clamp(Screen.height / 720f, .65f, 2f));
+            _dot.color = new Color(1, 1, 1, .9f * alpha);
+        }
+
+        private void RefreshText()
+        {
+            if (_currentStep == null) return;
+            if (_hintText) _hintText.text = GameLanguage.Text(_currentStep.hintText, _currentStep.hintRu);
+            if (_subText) _subText.text = GameLanguage.Text(_currentStep.subText, _currentStep.subRu);
+        }
+
+        private void OnDisable()
+        {
+            if (Active != this) return;
+            Active = null;
+            GameLanguage.Changed -= RefreshText;
+            TutorialUIVisibility.Instance?.RestoreAll();
+        }
 
         private void OnDestroy()
         {
@@ -176,8 +229,7 @@ namespace ClimbUp.Tutorial
                 PlayerPrefs.Save();
             }
 
-            if (_hintText) _hintText.text = _currentStep.hintText ?? "";
-            if (_subText)  _subText.text  = _currentStep.subText  ?? "";
+            RefreshText();
             UpdateDots();
 
             // Подписываемся на condition
@@ -233,6 +285,8 @@ namespace ClimbUp.Tutorial
                 _actionIndex = 0;
             }
             HideHighlights();
+            _gestureTime = 0;
+            if (_ghost) _ghost.gameObject.SetActive(false);
             _autoAdvanceAt = -1f;
         }
 
@@ -280,6 +334,7 @@ namespace ClimbUp.Tutorial
         /// <summary>Debug: сбрасывает completeFlag + дополнительные флаги и перезапускает туториал.</summary>
         public void DebugResetTutorial()
         {
+            if (!Application.isEditor && !Debug.isDebugBuild) return;
             TutorialUIVisibility.Instance?.RestoreAll();
             if (sequence != null)
             {
@@ -299,7 +354,7 @@ namespace ClimbUp.Tutorial
                     }
             }
             PlayerPrefs.Save();
-
+            LevelLoader.PendingLevel = 1;
             // Перезагружаем активную сцену чтобы туториал стартовал заново
             var scene = UnityEngine.SceneManagement.SceneManager.GetActiveScene();
             UnityEngine.SceneManagement.SceneManager.LoadScene(scene.name);
@@ -307,6 +362,8 @@ namespace ClimbUp.Tutorial
 
         private void Finish()
         {
+            Active = null;
+            GameLanguage.Changed -= RefreshText;
             _running     = false;
             _currentStep = null;
             if (sequence != null && !string.IsNullOrEmpty(sequence.completeFlag))

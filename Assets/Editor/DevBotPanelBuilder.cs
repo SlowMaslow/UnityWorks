@@ -29,11 +29,11 @@ public static class DevBotPanelBuilder
             var shadow = panel.gameObject.AddComponent<Shadow>(); shadow.effectDistance = new Vector2(0, -5); shadow.effectColor = Ink;
             var open = Button("Open", root.transform, "DEV", new Vector2(72, 34), Vector2.zero, Teal);
             var openRect = (RectTransform)open.transform;
-            openRect.anchorMin = openRect.anchorMax = openRect.pivot = Vector2.one; openRect.anchoredPosition = new Vector2(-12, -12);
+            openRect.anchorMin = openRect.anchorMax = openRect.pivot = Vector2.one; openRect.anchoredPosition = new Vector2(-12, -72);
             var performance = Label("Performance", root.transform, "FPS —", new Vector2(245, 38), Vector2.zero, 14, Teal);
             var performanceRect = (RectTransform)performance.transform;
             performanceRect.anchorMin = performanceRect.anchorMax = performanceRect.pivot = Vector2.one;
-            performanceRect.anchoredPosition = new Vector2(-98, -10);
+            performanceRect.anchoredPosition = new Vector2(-98, -70);
             performance.alignment = TextAnchor.MiddleRight;
             performance.gameObject.AddComponent<Outline>().effectColor = Ink;
             Label("Title", panel.transform, "DEV · ТЕСТЫ БОТА", new Vector2(270, 30), new Vector2(-20, -25), 19, Paper);

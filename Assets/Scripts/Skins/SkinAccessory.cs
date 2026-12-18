@@ -9,6 +9,7 @@ public sealed class SkinAccessory : ScriptableObject
 {
     public string accessoryId;
     public string displayName;
+    public string englishName;
     [Min(0)] public int price;
     public Sprite previewSprite;
     public SkinAccessorySlot slot;

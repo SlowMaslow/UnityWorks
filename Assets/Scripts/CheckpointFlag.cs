@@ -4,7 +4,6 @@ using UnityEngine;
 /// Флажок-чекпоинт: при касании ПЭДОМ активирует чекпоинт (LevelManager.SetCheckpoint) — игрок будет
 /// оживать здесь при continue. Требует триггер-коллайдер. Точка спавна = spawnPoint (если задан),
 /// иначе позиция флажка + spawnOffset (корень игрока: поверхность − локальный Y пэдов ≈ −1.2).
-/// Арт флажка + анимация подъёма — позже.
 /// </summary>
 [RequireComponent(typeof(Collider))]
 public class CheckpointFlag : MonoBehaviour
@@ -15,6 +14,7 @@ public class CheckpointFlag : MonoBehaviour
     [Tooltip("Оффсет от флажка до точки спавна, если spawnPoint не задан. Y ≈ −1.2 (локальный Y пэдов).")]
     [SerializeField] private Vector3 spawnOffset = new Vector3(0f, -1.2f, 0f);
 
+    public static event System.Action Activated;
     private bool _activated;
 
     private void Reset()
@@ -33,6 +33,10 @@ public class CheckpointFlag : MonoBehaviour
         Vector3 spawn = spawnPoint != null ? spawnPoint.position : transform.position + spawnOffset;
         LevelManager.Instance?.SetCheckpoint(spawn);
 
-        if (!_activated) { _activated = true; /* TODO: анимация подъёма флажка (арт позже) */ }
+        if (_activated) return;
+        _activated = true;
+        if (TryGetComponent(out FlagCloth cloth)) cloth.Activate();
+        VFXManager.Instance?.PlayStarVFX(transform.position + new Vector3(.4f,.9f,0));
+        Activated?.Invoke();
     }
 }

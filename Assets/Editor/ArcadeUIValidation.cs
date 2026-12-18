@@ -25,6 +25,7 @@ public static class ArcadeUIValidation
     [MenuItem("ClimbUp/UI/Validate prefab references")]
     public static void ValidateAssets()
     {
+        ValidateTranslations();
         int count=0;
         foreach(var guid in AssetDatabase.FindAssets("t:Prefab",new[]{"Assets/Prefabs/UI"}))
         {
@@ -42,6 +43,39 @@ public static class ArcadeUIValidation
         }
         Debug.Log("UI: "+count+" prefabs checked; no missing scripts or broken references.");
     }
+
+    static void ValidateTranslations()
+    {
+        void Check(string id, string en, string ru)
+        {
+            if (string.IsNullOrWhiteSpace(en) || string.IsNullOrWhiteSpace(ru))
+                throw new Exception("Missing EN/RU translation: " + id);
+        }
+
+        foreach (var item in SkinAccessoryDatabase.Instance.accessories)
+            Check(item.accessoryId, item.englishName, item.displayName);
+        foreach (var world in WorldCatalog.Instance.worlds)
+            Check(world.title, world.englishTitle, world.title);
+        var tutorial = Resources.Load<ClimbUp.Tutorial.TutorialSequence>("Tutorials/DefaultTutorial");
+        foreach (var step in tutorial.steps)
+        {
+            if (!string.IsNullOrEmpty(step.hintText) || !string.IsNullOrEmpty(step.hintRu))
+                Check("Tutorial hint " + step.hintText, step.hintText, step.hintRu);
+            if (!string.IsNullOrEmpty(step.subText) || !string.IsNullOrEmpty(step.subRu))
+                Check("Tutorial subtitle " + step.subText, step.subText, step.subRu);
+        }
+        var loading = AssetDatabase.LoadAssetAtPath<GameObject>("Assets/Prefabs/UI/BotLoading.prefab").GetComponent<BotLoadingView>();
+        if (loading.englishTips.Length != loading.gameplayTips.Length)
+            throw new Exception("Loading tips: EN/RU count mismatch");
+        for (int i = 0; i < loading.gameplayTips.Length; i++)
+            Check("Loading tip " + i, loading.englishTips[i], loading.gameplayTips[i]);
+        foreach (var name in new[] { "MenuUI", "GameUI" })
+        {
+            var root = AssetDatabase.LoadAssetAtPath<GameObject>("Assets/Prefabs/UI/" + name + ".prefab");
+            foreach (var label in root.GetComponentsInChildren<LocalizedLabel>(true))
+                Check(name + "/" + label.name, label.english, label.russian);
+        }
+    }
     public static void ValidateMenu()
     {
         if(!Application.isPlaying) throw new Exception("Run in the UIReview scene in Play Mode");
@@ -52,10 +86,19 @@ public static class ArcadeUIValidation
         var selected=slots.Select(SaveSystem.GetSelectedAccessory).ToArray();
         menu.play.onClick.Invoke();
         var cards=UnityEngine.Object.FindObjectsByType<LevelCardView>(FindObjectsSortMode.None);
-        if(cards.Length!=LevelLoader.TotalLevels) throw new Exception("Wrong level card count");
+        var catalog=WorldCatalog.Instance;
+        var world=catalog.worlds[catalog.IndexFor(LevelLoader.PendingLevel)];
+        if(world.fullVersionOnly)
+        {
+            if(cards.Length!=0) throw new Exception("Preview exposes playable cards");
+            menu.levels.ChangeWorld(-catalog.worlds.Length);
+            world=catalog.worlds[0];
+            cards=UnityEngine.Object.FindObjectsByType<LevelCardView>(FindObjectsSortMode.None);
+        }
+        if(cards.Length!=world.levelCount) throw new Exception("Wrong level card count");
         foreach(var card in cards)
         {
-            int level=int.Parse(card.number.text);
+            int level=world.firstLevel+int.Parse(card.number.text)-1;
             if(card.button.interactable!=(level<=SaveSystem.LastLevel)) throw new Exception("Incorrect level lock");
         }
         cards.First(c=>c.button.interactable).button.onClick.Invoke();

@@ -1,4 +1,4 @@
-﻿using UnityEngine;
+using UnityEngine;
 using UnityEditor;
 using UnityEditor.SceneManagement;
 using System.IO;
@@ -426,6 +426,10 @@ public partial class LevelEditorWindow : EditorWindow
         var so = new SerializedObject(cfg);
         so.Update();
         var tasks = so.FindProperty("tasks");
+        EditorGUILayout.PropertyField(so.FindProperty("botFinishSeconds"), new GUIContent("Бот · финиш (с)"));
+        EditorGUILayout.PropertyField(so.FindProperty("botAllKeysSeconds"), new GUIContent("Бот · ключи + финиш (с)"));
+        if (cfg.botFinishSeconds > 0)
+            EditorGUILayout.HelpBox($"Финиш + 25%, вверх до 5 с — {cfg.SuggestedTimeLimit:0} с. Порог задаётся в BeatTime отдельно.", MessageType.Info);
         EditorGUILayout.PropertyField(tasks, new GUIContent("Tasks (звёзды)"), true);
         if (so.ApplyModifiedProperties())
             EditorSceneManager.MarkSceneDirty(_root.scene);
@@ -4787,9 +4791,37 @@ public partial class LevelEditorWindow : EditorWindow
         Repaint();
     }
 
+    internal static bool FindBridgeOverlap(GameObject root, out SpriteRenderer first, out SpriteRenderer second)
+    {
+        var occupied = new System.Collections.Generic.Dictionary<Vector3Int, SpriteRenderer>();
+        foreach (var group in root.GetComponentsInChildren<DisappearingPlatform>(true))
+        foreach (var tile in group.GetComponentsInChildren<SpriteRenderer>(true))
+        {
+            if (tile.GetComponentInParent<DisappearingPlatform>(true) != group) continue;
+            var cell = Vector3Int.RoundToInt(root.transform.InverseTransformPoint(tile.transform.position) * 1000f);
+            if (occupied.TryGetValue(cell, out first))
+            {
+                second = tile;
+                return true;
+            }
+            occupied.Add(cell, tile);
+        }
+        first = second = null;
+        return false;
+    }
+
     private void SaveLevel()
     {
         if (_root == null) return;
+        if (FindBridgeOverlap(_root, out var first, out var second))
+        {
+            Selection.objects = new Object[] { first.gameObject, second.gameObject };
+            EditorUtility.DisplayDialog("Дублирование платформ",
+                $"В точке {first.transform.position} совпадают два тайла мостов. Удали лишний перед сохранением.\n" +
+                $"{AnimationUtility.CalculateTransformPath(first.transform, _root.transform)}\n" +
+                AnimationUtility.CalculateTransformPath(second.transform, _root.transform), "Понятно");
+            return;
+        }
         if (!ValidateReadyLevelSave()) return;
         if (!ValidateWorldLevelName()) return;
 

@@ -66,6 +66,8 @@ public class TutorialSequenceEditor : Editor
         step.FindPropertyRelative("id").stringValue                  = "";
         step.FindPropertyRelative("hintText").stringValue            = "";
         step.FindPropertyRelative("subText").stringValue             = "";
+        foreach (var field in new[] { "hintRu", "subRu", "dragFrom", "dragTo" })
+            step.FindPropertyRelative(field).stringValue = "";
         step.FindPropertyRelative("autoAdvanceDelay").floatValue     = 0f;
         step.FindPropertyRelative("setFlagOnEnter").stringValue      = "";
         step.FindPropertyRelative("setFlagOnComplete").stringValue   = "";

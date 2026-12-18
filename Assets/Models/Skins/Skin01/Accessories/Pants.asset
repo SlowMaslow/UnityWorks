@@ -1,0 +1,25 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: d707b59a933be4b40be18c79a92bbde6, type: 3}
+  m_Name: Pants
+  m_EditorClassIdentifier: 
+  accessoryId: accessory_pants
+  displayName: "\u0414\u0436\u0438\u043D\u0441\u044B"
+  englishName: Jeans
+  price: 0
+  previewSprite: {fileID: 21300000, guid: e63f97278a2f2d441b118fe94021977a, type: 3}
+  slot: 2
+  mesh: {fileID: 4300000, guid: f4333bdb44ebcca4fa0b81e45235e4f9, type: 2}
+  materials:
+  - {fileID: 2100000, guid: 28da3d9174eb1c4449828b1bc5b75413, type: 2}
+  - {fileID: 2100000, guid: ba9d60e727b323a46b76911dd2717716, type: 2}
+  bodyRegion: 2

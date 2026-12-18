@@ -54,11 +54,20 @@ public class DisappearingPlatform : MonoBehaviour
 
     /// <summary>Смена состояния группы (groupId, active) — для синхронизации кнопки-триггера (Animator).</summary>
     public static event System.Action<string, bool> GroupStateChanged;
+    public static event System.Action<DisappearingPlatform> WindowStarted;
+    float windowEnd;
+    public float WindowRemaining => Mathf.Max(0, windowEnd - Time.time);
+    public float WindowLength { get; private set; }
 
-    public static void ActivateGroup(string id)
+    private PlatformWindowVisual _visual;
+    private Vector2 _pressPosition;
+
+    public static void ActivateGroup(string id) => ActivateGroup(id, null);
+
+    public static void ActivateGroup(string id, Vector2? source)
     {
         if (_registry.TryGetValue(id, out var list))
-            foreach (var p in list) if (p != null) p.Activate();
+            foreach (var p in list) if (p != null) p.Activate(source);
     }
 
     private SpriteRenderer[]          _sprites;
@@ -157,13 +166,18 @@ public class DisappearingPlatform : MonoBehaviour
         if (!_registry.TryGetValue(groupId, out var list))
         { list = new List<DisappearingPlatform>(); _registry[groupId] = list; }
         if (!list.Contains(this)) list.Add(this);
+        if (_meshFade == null || _sprites == null) BuildCaches();
+        if (_sprites.Length > 0) _visual = new PlatformWindowVisual(this, _sprites);
         SetActiveState(inverted); // покой: обычная — preview, инверсная — твёрдая
     }
 
     private void OnDisable()
     {
+        _visual?.Dispose();
+        _visual = null;
         if (_registry.TryGetValue(groupId, out var list)) list.Remove(this);
         if (_run != null) { StopCoroutine(_run); _run = null; }
+        windowEnd = 0;
         transform.localPosition = _home;
     }
 
@@ -174,8 +188,13 @@ public class DisappearingPlatform : MonoBehaviour
     }
 
     // ─── Активация ───────────────────────────────────────────────────────────
-    public void Activate()
+    private void LateUpdate() => _visual?.Tick(_active, WindowRemaining, WindowLength);
+
+    public void Activate() => Activate(null);
+
+    private void Activate(Vector2? source)
     {
+        _pressPosition = source ?? (Vector2)(_sprites.Length > 0 ? _sprites[0].bounds.center : transform.position);
         if (_run != null) StopCoroutine(_run);   // re-pressable → рестарт окна
         transform.localPosition = _home;
         _run = StartCoroutine(ActiveRoutine());
@@ -183,7 +202,10 @@ public class DisappearingPlatform : MonoBehaviour
 
     private IEnumerator ActiveRoutine()
     {
-        SetActiveState(!inverted);   // обычная — стала твёрдой; инверсная — открылась
+        WindowLength = Mathf.Max(0, Mathf.Max(activeWindow, warningTime));
+        windowEnd = Time.time + WindowLength;
+        WindowStarted?.Invoke(this);
+        SetActiveState(!inverted, true);   // обычная — стала твёрдой; инверсная — открылась
 
         float solid = Mathf.Max(0f, activeWindow - warningTime);
         yield return new WaitForSeconds(solid);
@@ -194,13 +216,15 @@ public class DisappearingPlatform : MonoBehaviour
         while (t < warningTime)
         {
             t += Time.deltaTime;
+            windowEnd = Time.time + Mathf.Max(0, warningTime - t);
             float dx = Mathf.Sin(t * vibrateFreq) * vibrateAmp;
             transform.localPosition = _home + new Vector3(dx, 0f, 0f);
             yield return null;
         }
         transform.localPosition = _home;
 
-        SetActiveState(inverted);    // вернулись в покой
+        windowEnd = 0;
+        SetActiveState(inverted, true);    // вернулись в покой
         if (inverted && crushOnReturn) CrushCheck();
         _run = null;
     }
@@ -241,9 +265,10 @@ public class DisappearingPlatform : MonoBehaviour
         }
     }
 
-    private void SetActiveState(bool active)
+    private void SetActiveState(bool active, bool feedback = false)
     {
         if (_colliders == null || _tops == null) BuildCaches();   // домен мог перезагрузиться
+        bool changed = _active != active;
         _active = active;
         foreach (var c in _colliders) if (c != null) c.enabled = active;
         foreach (var top in _tops)    if (top != null) top.enabled = active; // грип: вкл/выкл в PlatformCollisionLogic.All
@@ -258,6 +283,9 @@ public class DisappearingPlatform : MonoBehaviour
             RestoreColors();
         }
         else SetAlpha(previewAlpha);
+        if (changed || !feedback) _visual?.Transition(_pressPosition, feedback);
+        _visual?.Tick(active, WindowRemaining, WindowLength);
+        if (feedback && changed) VFXManager.Instance?.PlayPlatform(_sprites, active);
 
         // ⚠️ Кнопке важно НЕ «твёрдые ли тайлы», а «идёт ли окно после нажатия»: она показывает
         // собственное нажатие, а не состояние камня. У обычной группы это одно и то же, у инверсной —

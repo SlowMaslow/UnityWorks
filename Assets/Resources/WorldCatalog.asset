@@ -14,12 +14,19 @@ MonoBehaviour:
   m_EditorClassIdentifier: 
   worlds:
   - title: "\u041B\u0415\u0421\u041D\u042B\u0415 \u0412\u0415\u0420\u0428\u0418\u041D\u042B"
+    englishTitle: FOREST PEAKS
     firstLevel: 1
     levelCount: 12
-    previewUnlocked: 0
+    fullVersionOnly: 0
+    previewArt: {fileID: 0}
     tileSet: {fileID: 11400000, guid: 6e9704e71f7339f489df044a6e02ad7c, type: 2}
   - title: "\u041F\u0423\u0421\u0422\u042B\u041D\u041D\u042B\u0415 \u0420\u0423\u0418\u041D\u042B"
+    englishTitle: DESERT RUINS
     firstLevel: 13
     levelCount: 1
-    previewUnlocked: 1
+    fullVersionOnly: 1
+    previewArt: {fileID: 21300000, guid: 8268a08a2c86ec148b51e63c8f64aee2, type: 3}
     tileSet: {fileID: 11400000, guid: 192d1e81157a7e84faf0763c7f82bbc8, type: 2}
+  volcanoArt: {fileID: 21300000, guid: 74e4af4c483f58c4da04a7200de9be5c, type: 3}
+  secretArt: {fileID: 21300000, guid: 359563142b8b4d70baf027d33c7b9417, type: 3}
+  secretStars: 36

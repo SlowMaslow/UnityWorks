@@ -7,7 +7,24 @@ using UnityEngine;
 public static class Skin01Validation
 {
     [MenuItem("ClimbUp/Skins/Validate Approved Rig")]
-    public static void ValidateApprovedRig()
+    public static void ValidateApprovedRig() => ValidateRig("approved", new[]{"HeadClean","Hair"});
+
+    [MenuItem("ClimbUp/Skins/Validate Street Rig")]
+    public static void ValidateStreetRig() => ValidateRig("street", new[]{"StreetCap","StreetHoodie","StreetCargo","StreetKicks","Glasses"});
+
+    [MenuItem("ClimbUp/Skins/Validate Alpine Rig")]
+    public static void ValidateAlpineRig() => ValidateRig("alpine", new[]{"AlpineHelmet","AlpineVest","AlpinePants","AlpineBoots","Glasses"});
+
+    [MenuItem("ClimbUp/Skins/Validate Explorer Rig")]
+    public static void ValidateExplorerRig() => ValidateRig("explorer", new[]{"ExplorerHat","ExplorerShirt","ExplorerShorts","ExplorerBoots","Glasses"});
+
+    [MenuItem("ClimbUp/Skins/Validate Ninja Rig")]
+    public static void ValidateNinjaRig() => ValidateRig("ninja", new[]{"NinjaBand","NinjaKimono","NinjaPants","NinjaTabi","Glasses"});
+
+    [MenuItem("ClimbUp/Skins/Validate Pharaoh Rig")]
+    public static void ValidatePharaohRig() => ValidateRig("pharaoh", new[]{"PharaohNemes","PharaohCollar","PharaohKilt","PharaohSandals"});
+
+    static void ValidateRig(string prefix, string[] items)
     {
         var instance=UnityEngine.Object.Instantiate(AssetDatabase.LoadAssetAtPath<GameObject>("Assets/Models/Skins/Skin01/Skin01.prefab"));
         var preview=new PreviewRenderUtility();
@@ -18,12 +35,12 @@ public static class Skin01Validation
             var wardrobe=instance.GetComponent<SkinWardrobe>();
             wardrobe.EnsureSlots();
             foreach(SkinAccessorySlot slot in Enum.GetValues(typeof(SkinAccessorySlot))) wardrobe.Unequip(slot);
-            foreach(string item in new[]{"HeadClean","Hair"})
+            foreach(string item in items)
                 if(!wardrobe.Equip(AssetDatabase.LoadAssetAtPath<SkinAccessory>("Assets/Models/Skins/Skin01/Accessories/"+item+".asset"))) throw new Exception(item);
             var body=wardrobe.Body;
             var active=instance.GetComponentsInChildren<SkinnedMeshRenderer>().Where(r=>r.enabled && r.sharedMesh!=null).ToArray();
             int triangles=active.Sum(r=>r.sharedMesh.triangles.Length/3);
-            Render(preview,"approved-game-body",new Vector3(.8f,.7f,3));
+            Render(preview,prefix+"-game-body",new Vector3(.8f,.7f,3));
             var groups=new System.Collections.Generic.Dictionary<Vector3Int,System.Collections.Generic.List<Tuple<int,int>>>();
             for(int ri=0;ri<active.Length;ri++)
             {
@@ -82,8 +99,8 @@ public static class Skin01Validation
                 go.transform.SetParent(r.transform,false);go.transform.localScale=Vector3.one*.01f;
                 go.AddComponent<MeshFilter>().sharedMesh=baked;go.AddComponent<MeshRenderer>().sharedMaterials=r.sharedMaterials;r.enabled=false;
             }
-            Render(preview,"approved-game-ik",new Vector3(.8f,.7f,3));
-            File.WriteAllText("Temp/SkinWork/Unity/approved-rig-validation.json", "{\"triangles\":"+triangles+",\"poses\":4,\"sharedPositionGroups\":"+seams.Length+",\"maxSeamGap\":"+maxGap.ToString("R",System.Globalization.CultureInfo.InvariantCulture)+",\"maxHandTargetError\":"+maxHandError.ToString("R",System.Globalization.CultureInfo.InvariantCulture)+"}");
+            Render(preview,prefix+"-game-ik",new Vector3(.8f,.7f,3));
+            File.WriteAllText("Temp/SkinWork/Unity/"+prefix+"-rig-validation.json", "{\"triangles\":"+triangles+",\"poses\":4,\"sharedPositionGroups\":"+seams.Length+",\"maxSeamGap\":"+maxGap.ToString("R",System.Globalization.CultureInfo.InvariantCulture)+",\"maxHandTargetError\":"+maxHandError.ToString("R",System.Globalization.CultureInfo.InvariantCulture)+"}");
         }
         finally { preview.Cleanup();foreach(var mesh in snapshots) UnityEngine.Object.DestroyImmediate(mesh); }
     }
@@ -96,6 +113,7 @@ public static class Skin01Validation
         var source=AssetDatabase.LoadAssetAtPath<GameObject>("Assets/Models/Skins/Skin01/Skin01.prefab");
         var instance=UnityEngine.Object.Instantiate(source);
         var preview=new PreviewRenderUtility();
+        WardrobePreview.ConfigurePortrait(preview.camera);
         Mesh headPreview=null;
         try
         {
@@ -111,23 +129,31 @@ public static class Skin01Validation
                     if(Mathf.RoundToInt(full.uv2[indices[i]].x)==0) {kept.Add(indices[i]);kept.Add(indices[i+1]);kept.Add(indices[i+2]);}
                 headPreview.SetTriangles(kept,sm,false);
             }
+            var arms = wardrobe.Body.bones.Where(b => b.name == "mixamorig:LeftArm" || b.name == "mixamorig:RightArm").ToArray();
+            foreach(var arm in arms) arm.rotation = Quaternion.AngleAxis(arm.position.x < 0 ? 66 : -66, Vector3.forward) * arm.rotation;
             foreach(var item in SkinAccessoryDatabase.Instance.accessories)
             {
                 foreach(SkinAccessorySlot slot in Enum.GetValues(typeof(SkinAccessorySlot))) wardrobe.Unequip(slot);
                 if(!wardrobe.Equip(item)) throw new Exception("Cannot equip "+item.name);
                 if(item.slot==SkinAccessorySlot.Headwear || item.slot==SkinAccessorySlot.Glasses) wardrobe.Body.sharedMesh=headPreview;
+                wardrobe.Body.enabled = item.bodyRegion < 0;
                 Vector3 target;float size;
                 switch(item.slot)
                 {
                     case SkinAccessorySlot.Headwear:
                     case SkinAccessorySlot.Head:
                     case SkinAccessorySlot.Glasses: target=new Vector3(0,.868f,0);size=.115f;break;
-                    case SkinAccessorySlot.Outerwear: target=new Vector3(0,.61f,0);size=.43f;break;
-                    case SkinAccessorySlot.Pants: target=new Vector3(0,.28f,0);size=.26f;break;
-                    default: target=new Vector3(0,.055f,.015f);size=.16f;break;
+                    case SkinAccessorySlot.Outerwear: target=new Vector3(0,.57f,0);size=.33f;break;
+                    case SkinAccessorySlot.Pants: target=new Vector3(0,.28f,0);size=.235f;break;
+                    default: target=new Vector3(0,.045f,.025f);size=.12f;break;
                 }
                 string name="item_"+item.name;
-                Render(preview,name,target+new Vector3(.45f,.18f,2),target,size);
+                bool cap = item.name == "StreetCap";
+                if (cap || item.name == "PharaohNemes" || item.name == "AlpineHelmet" || item.name == "ExplorerHat") { target.y = .89f; size = .145f; }
+                var angle = cap ? new Vector3(1.95f,.25f,.75f) : new Vector3(.45f,.18f,2);
+                if (item.name == "NinjaBand") { angle = new Vector3(1.15f,.15f,1.7f); size = .15f; }
+                if (item.slot == SkinAccessorySlot.Headwear && size < .14f) { target.y = .89f; size = .132f; }
+                Render(preview,name,target+angle,target,size);
                 string path=folder+"/"+item.name+".png";
                 File.Copy("Temp/SkinWork/Unity/"+name+".png",path,true);
                 AssetDatabase.ImportAsset(path);
@@ -170,7 +196,7 @@ public static class Skin01Validation
                     throw new Exception("Could not equip "+slot);
             var renderers=instance.GetComponentsInChildren<SkinnedMeshRenderer>();
             int triangles=renderers.Where(r=>r.sharedMesh!=null).Sum(r=>r.sharedMesh.triangles.Length/3);
-            if(triangles>6000) throw new Exception("Outfit over budget");
+            if(triangles>SkinWardrobe.TriangleBudget) throw new Exception("Outfit over budget");
             foreach(var r in renderers)
             {
                 if(r.sharedMesh==null) continue;
@@ -179,15 +205,28 @@ public static class Skin01Validation
             }
             if(instance.GetComponentsInChildren<Transform>().Length!=bones+SkinWardrobe.SlotCount) throw new Exception("Unexpected extra bones");
             Render(preview,"equipped",new Vector3(1.6f,.8f,3));
-            // Exercise all combinations of the two available items in each slot.
+            // Include the unequipped state for each slot.
             var choices=Enum.GetValues(typeof(SkinAccessorySlot)).Cast<SkinAccessorySlot>().Select(s=>new SkinAccessory[]{null}.Concat(SkinAccessoryDatabase.Instance.GetSlot(s)).ToArray()).ToArray();
-            int combinations=0;
+            var slots = instance.GetComponentsInChildren<SkinnedMeshRenderer>();
+            int combinations=0, peak=0;
+            string heaviest = "";
             void CheckCombinations(int slot)
             {
                 if(slot==SkinWardrobe.SlotCount)
                 {
-                    var active=instance.GetComponentsInChildren<SkinnedMeshRenderer>().Where(r=>r.sharedMesh!=null && r.enabled).ToArray();
-                    if(active.Sum(r=>r.sharedMesh.triangles.Length/3)>SkinWardrobe.TriangleBudget) throw new Exception("Combination exceeds budget");
+                    int count = 0;
+                    foreach (var renderer in slots)
+                    {
+                        if (!renderer.enabled || !renderer.sharedMesh) continue;
+                        var mesh = renderer.sharedMesh;
+                        for (int i = 0; i < mesh.subMeshCount; ++i) count += (int)mesh.GetIndexCount(i) / 3;
+                    }
+                    if (count > peak)
+                    {
+                        peak = count;
+                        heaviest = string.Join(", ", slots.Where(r => r != body && r.enabled && r.sharedMesh).Select(r => r.sharedMesh.name));
+                    }
+                    if(count>SkinWardrobe.TriangleBudget) throw new Exception("Combination exceeds budget");
                     combinations++;return;
                 }
                 foreach(var item in choices[slot])
@@ -236,7 +275,7 @@ public static class Skin01Validation
             Render(preview,"posed",new Vector3(1.6f,.8f,3));
             File.WriteAllText("Temp/SkinWork/Unity/validation.json", JsonUtility.ToJson(new Report {
                 bodyTriangles=bodyTriangleCount,totalTriangles=triangles,bones=body.bones.Length,
-                renderers=renderers.Length,sharedSkeleton=true,poseBakePassed=true,combinations=combinations
+                renderers=renderers.Length,sharedSkeleton=true,poseBakePassed=true,combinations=combinations, peakTriangles=peak, heaviestOutfit=heaviest
             },true));
             Debug.Log("[Skin01] Validation passed. Body + four accessories: "+triangles+" triangles.");
         }
@@ -279,6 +318,8 @@ public static class Skin01Validation
     [Serializable] private class Report
     {
         public int bodyTriangles,totalTriangles,bones,renderers,combinations;
+        public int peakTriangles;
+        public string heaviestOutfit;
         public bool sharedSkeleton,poseBakePassed;
     }
 }

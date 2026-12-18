@@ -20,33 +20,77 @@ public class StarHUDController : MonoBehaviour
         if (task.type == LevelConfig.StarTaskType.BeatTime && elapsed > task.timeThreshold) return State.Missed;
         return State.Pending;
     }
+    public RectTransform KeyCard(LevelConfig config, out RectTransform star)
+    {
+        star = null;
+        if (!config) return null;
+        for (int i = 0; i < cards.Length && i < config.TaskCount; i++)
+            if (config.Tasks[i].type == LevelConfig.StarTaskType.CollectAllArtifacts)
+            {
+                star = starTexts[i].rectTransform;
+                return (RectTransform)cards[i].transform;
+            }
+        return null;
+    }
+
+    int previousSecond = -1, previousKeys = -1;
+    bool[] expired;
+
+    void OnEnable()
+    {
+        GameLanguage.Changed += Invalidate;
+        Invalidate();
+    }
+    void OnDisable() => GameLanguage.Changed -= Invalidate;
+    void Invalidate() => previousSecond = -1;
+
     void LateUpdate()
     {
         var lm = LevelManager.Instance;
-        if (lm == null || lm.CurrentLevelIndex < 1) return;
-        int count = lm.Config != null && lm.Config.TaskCount > 0 ? lm.Config.TaskCount : 1;
+        if (!lm || lm.CurrentLevelIndex < 1) return;
+        var cfg = lm.Config;
+        int count = cfg && cfg.TaskCount > 0 ? cfg.TaskCount : 1;
+        int second = Mathf.FloorToInt(lm.ElapsedTime);
+        bool dirty = previousSecond != second || previousKeys != lm.ArtifactsCollected;
+        if (expired == null) expired = new bool[cards.Length];
+        // Catch the precise threshold even between two whole-second HUD ticks.
+        for (int i = 0; cfg && i < cards.Length && i < cfg.TaskCount; i++)
+        {
+            var task = cfg.Tasks[i];
+            bool late = task.type == LevelConfig.StarTaskType.BeatTime && lm.ElapsedTime > task.timeThreshold;
+            dirty |= expired[i] != late;
+            expired[i] = late;
+        }
+        if (!dirty) return;
+        previousSecond = second;
+        previousKeys = lm.ArtifactsCollected;
         int saved = SaveSystem.GetLevelTaskMask(lm.CurrentLevelIndex);
+        bool ru = GameLanguage.Russian;
         for (int i = 0; i < cards.Length; i++)
         {
             cards[i].SetActive(i < count);
             if (i >= count) continue;
-            var task = lm.Config != null && lm.Config.TaskCount > 0 ? lm.Config.Tasks[i]
+            var task = cfg && cfg.TaskCount > 0 ? cfg.Tasks[i]
                 : new LevelConfig.StarTask { type = LevelConfig.StarTaskType.Complete };
             var state = Evaluate(task, saved, lm.ArtifactsCollected, lm.ArtifactsTotal, lm.ElapsedTime);
-            Color color = state == State.Earned ? earnedColor : state == State.Ready ? readyColor
-                : state == State.Missed ? missedColor : pendingColor;
-            if(starTexts[i] is Text legacy) legacy.text = state == State.Earned || state == State.Ready ? "★" : "☆";
-            starTexts[i].color = state == State.Earned || state == State.Ready ? Color.white : new Color(.3f,.4f,.56f,.6f);
-            statusTexts[i].color = color;
-            taskTexts[i].text = task.type == LevelConfig.StarTaskType.Complete ? "ФИНИШ"
-                : task.type == LevelConfig.StarTaskType.CollectAllArtifacts ? "ВСЕ КЛЮЧИ"
-                : "ЗА " + Mathf.RoundToInt(task.timeThreshold) + " СЕК";
-            statusTexts[i].text = state == State.Earned ? "✓ Заработана"
-                : state == State.Ready ? "✓ На финише"
-                : state == State.Missed ? "× Время вышло"
-                : task.type == LevelConfig.StarTaskType.CollectAllArtifacts ? lm.ArtifactsCollected + " / " + lm.ArtifactsTotal
-                : task.type == LevelConfig.StarTaskType.BeatTime ? "Осталось " + Mathf.CeilToInt(Mathf.Max(0, task.timeThreshold-lm.ElapsedTime)) + " с"
-                : "Дойди до цели";
+            bool earned = state == State.Earned;
+            bool keys = task.type == LevelConfig.StarTaskType.CollectAllArtifacts;
+            bool timer = task.type == LevelConfig.StarTaskType.BeatTime;
+            int left = Mathf.CeilToInt(Mathf.Max(0, task.timeThreshold - lm.ElapsedTime));
+            bool urgent = timer && state == State.Pending && left <= 10;
+
+            starTexts[i].color = earned ? Color.white : state == State.Ready ? readyColor
+                : state == State.Missed ? missedColor : new Color(.42f,.52f,.68f,.65f);
+            taskTexts[i].text = keys ? (ru ? "КЛЮЧИ" : "KEYS")
+                : timer ? (ru ? "ЗА " : "IN ") + Mathf.RoundToInt(task.timeThreshold) + (ru ? " С" : " S")
+                : (ru ? "ФИНИШ" : "FINISH");
+            statusTexts[i].color = earned ? earnedColor : state == State.Ready ? readyColor
+                : state == State.Missed || urgent ? missedColor : pendingColor;
+            statusTexts[i].text = keys ? $"{lm.ArtifactsCollected} / {lm.ArtifactsTotal}"
+                : earned ? (ru ? "Получена" : "Earned")
+                : state == State.Missed ? (ru ? "Время вышло" : "Time’s up")
+                : timer ? $"{left / 60:00}:{left % 60:00}"
+                : (ru ? "К флагу" : "Reach flag");
         }
     }
 }

@@ -11,6 +11,13 @@ public class LevelConfig : MonoBehaviour
     [HideInInspector] public int worldIndex = -1;
     [Tooltip("Prototype level: saves its own records, but does not add keys to the first world's collection.")]
     public bool excludeFromCollection;
+    [Header("Замеры бота в секундах · 0 — нет замера")]
+    [Min(0), Tooltip("Быстрый финиш без обязательного сбора ключей.")]
+    public float botFinishSeconds;
+    [Min(0), Tooltip("Все ключи и финиш. Не влияет на звезду за скорость.")]
+    public float botAllKeysSeconds;
+
+    public float SuggestedTimeLimit => Mathf.Ceil(botFinishSeconds * 1.25f / 5f) * 5f;
     /// <summary>Типы задач под звёзды. Добавить новый тип = новый case в оценке (LevelManager).</summary>
     public enum StarTaskType
     {
@@ -48,9 +55,9 @@ public class LevelConfig : MonoBehaviour
     {
         switch (t.type)
         {
-            case StarTaskType.Complete:            return "Пройти уровень";
-            case StarTaskType.CollectAllArtifacts: return "Собрать все артефакты";
-            case StarTaskType.BeatTime:            return $"Пройти за {Mathf.RoundToInt(t.timeThreshold)} сек";
+            case StarTaskType.Complete:            return GameLanguage.Text("Finish the level", "Пройти уровень");
+            case StarTaskType.CollectAllArtifacts: return GameLanguage.Text("Collect all keys", "Собрать все ключи");
+            case StarTaskType.BeatTime:            return GameLanguage.Text($"Finish in {Mathf.RoundToInt(t.timeThreshold)} s", $"Пройти за {Mathf.RoundToInt(t.timeThreshold)} с");
             default:                               return t.type.ToString();
         }
     }

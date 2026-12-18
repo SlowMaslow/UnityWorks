@@ -59,20 +59,12 @@ public static class SaveSystem
     public static int GetLevelStars(int levelIndex)
         => CountBits(GetLevelTaskMask(levelIndex));
 
-    /// <summary>
-    /// Мержит (OR) маску выполненных в забеге задач в сохранённый рекорд.
-    /// Возвращает СТАРУЮ маску (до мержа) — чтобы узнать, какие задачи выполнены ВПЕРВЫЕ.
-    /// </summary>
-    public static int MergeLevelTaskMask(int levelIndex, int runMask)
+    // Persist progress and its one-time rewards together.
+    public static void BankLevelReward(LevelResult result)
     {
-        int old    = GetLevelTaskMask(levelIndex);
-        int merged = old | runMask;
-        if (merged != old)
-        {
-            PlayerPrefs.SetInt($"TaskMask_{levelIndex}", merged);
-            PlayerPrefs.Save();
-        }
-        return old;
+        PlayerPrefs.SetInt($"TaskMask_{result.levelIndex}", result.taskMask);
+        PlayerPrefs.SetInt(KEY_COINS, Coins + result.CoinsEarned);
+        PlayerPrefs.Save();
     }
 
     /// <summary>Кол-во установленных бит (популяция). Утилита для звёзд/масок.</summary>
@@ -191,6 +183,35 @@ public static class SaveSystem
 
     public static bool IsAccessoryUnlocked(string id)
         => !string.IsNullOrEmpty(id) && PlayerPrefs.GetInt($"AccessoryUnlocked_{id}", 0) == 1;
+
+    public static bool TrySaveOutfit(WardrobePreview preview, long expectedCost)
+    {
+        if (!preview) return false;
+        long cost = 0;
+        var catalog = SkinAccessoryDatabase.Instance;
+        for (int i = 0; i < SkinWardrobe.SlotCount; i++)
+        {
+            var item = preview.Actor.GetEquipped((SkinAccessorySlot)i);
+            if (!item) continue;
+            if ((int)item.slot != i || !catalog || catalog.Get(item.accessoryId) != item) return false;
+            if (!AccessoryShop.IsOwned(item)) cost += item.price;
+        }
+        int balance = Coins;
+        if (cost != expectedCost || cost > balance) return false;
+        for (int i = 0; i < SkinWardrobe.SlotCount; i++)
+        {
+            var slot = (SkinAccessorySlot)i;
+            var item = preview.Actor.GetEquipped(slot);
+            if (item == preview.Original(slot)) continue;
+            if (item && !AccessoryShop.IsOwned(item)) PlayerPrefs.SetInt("AccessoryUnlocked_" + item.accessoryId, 1);
+            PlayerPrefs.SetString("AccessorySlot_" + slot, item ? item.accessoryId : "");
+        }
+        PlayerPrefs.SetInt(KEY_COINS, balance - (int)cost);
+        PlayerPrefs.Save();
+        AccessoriesChanged?.Invoke();
+        if (cost > 0) GameManager.Instance?.NotifyCoinsChanged();
+        return true;
+    }
 
     public static void UnlockAccessory(string id)
     {

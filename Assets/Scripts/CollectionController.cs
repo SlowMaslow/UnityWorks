@@ -5,17 +5,10 @@ using UnityEngine.UI;
 public class CollectionController : MonoBehaviour
 {
     [SerializeField] CollectionView view;
-    [SerializeField] Text buttonProgress;
     void Awake()
     {
         view.gameObject.SetActive(false);
         view.closeButton.onClick.AddListener(Close);
-    }
-    void OnEnable() { ArtifactCatalog.Invalidate(); RefreshButton(); }
-    void Start() => RefreshButton();
-    void RefreshButton()
-    {
-        if(buttonProgress!=null) buttonProgress.text=SaveSystem.SecretPackUnlocked ? "СЕКРЕТ ОТКРЫТ!" : $"КЛЮЧИ {ArtifactCatalog.PackCollected}/{ArtifactCatalog.PackTotal}";
     }
     public void Open()
     {
@@ -28,7 +21,7 @@ public class CollectionController : MonoBehaviour
         int rows=db!=null ? Mathf.Max(1,db.rows) : 6;
         int pieces=cols*rows;
         int opened=SaveSystem.SecretPackUnlocked ? pieces : CollectionReveal.OpenCount(ArtifactCatalog.PackCollected,ArtifactCatalog.PackTotal,pieces);
-        foreach(Transform child in view.grid.transform) Destroy(child.gameObject);
+        foreach(Transform child in view.grid.transform) { child.gameObject.SetActive(false); Destroy(child.gameObject); }
         Canvas.ForceUpdateCanvases();
         var rect=(RectTransform)view.grid.transform;
         view.grid.constraint=GridLayoutGroup.Constraint.FixedColumnCount;
@@ -44,8 +37,10 @@ public class CollectionController : MonoBehaviour
             foreach(var graphic in tile.GetComponentsInChildren<Graphic>()) graphic.enabled=locked;
         }
         int got=ArtifactCatalog.PackCollected,all=ArtifactCatalog.PackTotal;
-        view.progress.text=SaveSystem.SecretPackUnlocked ? "Картинка собрана — секретный мир открыт!" : $"Ключей {got} из {all}  ·  осталось {Mathf.Max(0,all-got)}";
-        RefreshButton();
+        int left=Mathf.Max(0,all-got);
+        if (SaveSystem.SecretPackUnlocked)
+            view.progress.SetLocalized("All keys found! Picture complete.", "Все ключи найдены! Картинка собрана.");
+        else view.progress.SetLocalized($"Keys {got} / {all}  ·  {left} left", $"Ключей {got} из {all}  ·  осталось {left}");
     }
-    public void Close() {view.gameObject.SetActive(false);RefreshButton();}
+    public void Close() => ArcadeWindow.Close(view.gameObject);
 }
