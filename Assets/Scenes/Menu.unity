@@ -180,6 +180,7 @@ MonoBehaviour:
   m_EditorClassIdentifier: 
   fadeImage: {fileID: 1073650332}
   fadeDuration: 0.35
+  levelLoading: {fileID: 4467634740749100450, guid: 2989421454108fb408fcc32b6f1afaf9, type: 3}
 --- !u!114 &528052183
 MonoBehaviour:
   m_ObjectHideFlags: 0

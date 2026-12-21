@@ -34,6 +34,7 @@ public class LevelManager : MonoBehaviour
     // Чекпоинт для оживления (continue): позиция спавна. Дефолт = старт-спавн; флажки её переставляют.
     private Vector3        _checkpointPos;
     private bool           _checkpointSet;
+    public bool HasCheckpoint { get; private set; }
     private ClimbController _playerClimb;
 
     /// <summary>Индекс текущего загруженного уровня (для аналитики/рекламы).</summary>
@@ -57,6 +58,7 @@ public class LevelManager : MonoBehaviour
     {
         _checkpointPos = new Vector3(worldPos.x, worldPos.y, playerSpawnZ);
         _checkpointSet = true;
+        HasCheckpoint = true;
     }
 
     // ─── События ─────────────────────────────────────────────────────────────
@@ -128,6 +130,7 @@ public class LevelManager : MonoBehaviour
 
         Vector3 pos = new Vector3(spawn.position.x, spawn.position.y, playerSpawnZ);
         _playerClimb = playerGO.GetComponent<ClimbController>();
+        HasCheckpoint = false;
         _checkpointPos = pos; _checkpointSet = true; // дефолтный чекпоинт = старт-спавн
         if (_playerClimb != null) _playerClimb.MoveTo(pos);
         else playerGO.transform.position = pos;

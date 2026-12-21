@@ -89,6 +89,7 @@ namespace ClimbUp.Tutorial
 
         private IEnumerator StartDeferred()
         {
+            while (BotLoadingView.LevelTransitionActive) yield return null;
             // Один кадр — чтобы LevelManager инстанциировал уровень и TutorialTarget'ы зарегистрировались
             yield return null;
 
@@ -164,10 +165,23 @@ namespace ClimbUp.Tutorial
             float phase = Mathf.Repeat(_gestureTime, 2f);
             float progress = Mathf.SmoothStep(0, 1, Mathf.InverseLerp(.32f, 1.38f, phase));
             float alpha = Mathf.Clamp01(phase * 6) * Mathf.Clamp01((1.7f - phase) * 5);
-            var point = Vector3.Lerp(from.WorldPosition, to.WorldPosition, progress);
-            point.y += .2f * Mathf.Sin(Mathf.PI * progress);
+            var via = _currentStep.dragVia;
+            Vector3 point;
+            if (via != null && via.Length > 0)
+            {
+                float phaseAlongPath = progress * (via.Length + 1);
+                int segment = Mathf.Min((int)phaseAlongPath, via.Length);
+                var start = segment == 0 ? from.WorldPosition : to.WorldPosition + (Vector3)via[segment - 1];
+                var end = segment == via.Length ? to.WorldPosition : to.WorldPosition + (Vector3)via[segment];
+                point = Vector3.Lerp(start, end, phaseAlongPath - segment);
+            }
+            else
+            {
+                point = Vector3.Lerp(from.WorldPosition, to.WorldPosition, progress);
+                point.y += .2f * Mathf.Sin(Mathf.PI * progress);
+            }
             MoveRingToWorld(_ghost, point);
-            _ghost.localScale = Vector3.one * (.32f * Mathf.Clamp(Screen.height / 720f, .65f, 2f));
+            _ghost.localScale = Vector3.one * (.28f * IndicatorScale);
             _dot.color = new Color(1, 1, 1, .9f * alpha);
         }
 
@@ -176,6 +190,13 @@ namespace ClimbUp.Tutorial
             if (_currentStep == null) return;
             if (_hintText) _hintText.text = GameLanguage.Text(_currentStep.hintText, _currentStep.hintRu);
             if (_subText) _subText.text = GameLanguage.Text(_currentStep.subText, _currentStep.subRu);
+            if (_subText && ClimbController.MobileControls)
+            {
+                if (_currentStep.id == "drag_blue")
+                    _subText.text = GameLanguage.Text("Slide the left stick up and left.", "Левый стик — вверх и влево.");
+                if (_currentStep.id == "drag_red")
+                    _subText.text = GameLanguage.Text("Use the right stick.", "Веди правым стиком.");
+            }
         }
 
         private void OnDisable()
@@ -446,6 +467,12 @@ namespace ClimbUp.Tutorial
             var parent=_canvas.transform.Find("SafeArea");
             var view=Instantiate(viewPrefab,parent!=null ? parent : _canvas.transform);
             _panel=view.gameObject;
+            if (ClimbController.MobileControls)
+            {
+                var panel = (RectTransform)view.transform;
+                panel.anchorMin = panel.anchorMax = panel.pivot = new Vector2(.5f, 0);
+                panel.anchoredPosition = new Vector2(0, 18);
+            }
             _hintText=view.hint;_subText=view.subtitle;_stepDots=view.steps;
         }
         private RectTransform BuildCheckpointIndicator(Color fillColor)
@@ -453,6 +480,9 @@ namespace ClimbUp.Tutorial
             var rect=Instantiate(highlightPrefab,_ringCanvas.transform);
             foreach(var graphic in rect.GetComponentsInChildren<Graphic>())
                 graphic.color=graphic is Text ? new Color(fillColor.r,fillColor.g,fillColor.b,1) : fillColor;
+            var outline = rect.GetComponentInChildren<Text>().gameObject.AddComponent<Outline>();
+            outline.effectColor = new Color(.03f, .09f, .2f, .85f);
+            outline.effectDistance = new Vector2(3, -3);
             return rect;
         }
         private void MoveRingToWorld(RectTransform ring, Vector3 worldPos)
@@ -464,6 +494,9 @@ namespace ClimbUp.Tutorial
             ring.position = new Vector3(sp.x, sp.y, 0f);
         }
 
+        // The overlay uses screen pixels, independent of the HUD CanvasScaler.
+        private static float IndicatorScale => Mathf.Max(.35f, Screen.height / 960f);
+
         private IEnumerator PulseRing(RectTransform ring)
         {
             while (ring != null && ring.gameObject.activeSelf)
@@ -472,14 +505,14 @@ namespace ClimbUp.Tutorial
                 while (t < pulseScaleUpDuration)
                 {
                     t += Time.unscaledDeltaTime;
-                    if (ring) ring.localScale = Vector3.one * Mathf.Lerp(1f, pulseMaxScale, t / pulseScaleUpDuration);
+                    if (ring) ring.localScale = Vector3.one * IndicatorScale * Mathf.Lerp(1f, pulseMaxScale, t / pulseScaleUpDuration);
                     yield return null;
                 }
                 t = 0f;
                 while (t < pulseScaleDownDuration)
                 {
                     t += Time.unscaledDeltaTime;
-                    if (ring) ring.localScale = Vector3.one * Mathf.Lerp(pulseMaxScale, 1f, t / pulseScaleDownDuration);
+                    if (ring) ring.localScale = Vector3.one * IndicatorScale * Mathf.Lerp(pulseMaxScale, 1f, t / pulseScaleDownDuration);
                     yield return null;
                 }
             }

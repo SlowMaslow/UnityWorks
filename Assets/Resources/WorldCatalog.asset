@@ -29,4 +29,4 @@ MonoBehaviour:
     tileSet: {fileID: 11400000, guid: 192d1e81157a7e84faf0763c7f82bbc8, type: 2}
   volcanoArt: {fileID: 21300000, guid: 74e4af4c483f58c4da04a7200de9be5c, type: 3}
   secretArt: {fileID: 21300000, guid: 359563142b8b4d70baf027d33c7b9417, type: 3}
-  secretStars: 36
+  mysteryCover: {fileID: 21300000, guid: 50b3a332cb8f5e84092de1721d93a806, type: 3}

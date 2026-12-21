@@ -72,10 +72,43 @@ public class CameraController : MonoBehaviour
         _returningToPlayer = _returnLerpSpeed > 0f;
     }
 
+    ClimbController falling;
+    float fallStart, impact, startZ;
+
+    public void BeginFall(ClimbController player)
+    {
+        if (_overrideTarget || !PlayerFollowTarget || PlayerFollowTarget.root != player.transform.root) return;
+        falling = player;
+        startZ = transform.position.z;
+        fallStart = Time.time;
+        impact = float.PositiveInfinity;
+    }
+
+    public void Landing()
+    {
+        if (falling && float.IsPositiveInfinity(impact)) impact = Time.time;
+    }
+
     private void LateUpdate()
     {
+        if (!_overrideTarget && GameManager.Instance && GameManager.Instance.State == GameState.Win) return;
         Transform active = _overrideTarget != null ? _overrideTarget : PlayerFollowTarget;
         if (active == null) return;
+
+        if (falling && !falling.IsBroken) falling = null;
+        if (falling && !_overrideTarget)
+        {
+            float elapsed = Time.time - fallStart;
+            float blend = Mathf.SmoothStep(0, 1, elapsed / .36f);
+            float pulse = Mathf.Sin(Mathf.PI * Mathf.Clamp01(elapsed / .19f));
+            var pos = falling.BodyPosition;
+            pos.y += Mathf.Lerp(defaultYOffset, .32f, blend);
+            pos.z = startZ + .75f * blend + .18f * pulse;
+            float t = Mathf.Clamp01((Time.time - impact) / .24f);
+            pos.y -= .09f * Mathf.Sin(t * Mathf.PI * 4) * (1 - t) * (1 - t);
+            transform.position = pos;
+            return;
+        }
 
         float yOff = _overrideTarget != null ? _overrideYOffset : defaultYOffset;
         Vector3 activePos = _overrideTarget != null

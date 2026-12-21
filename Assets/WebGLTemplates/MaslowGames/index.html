@@ -1,0 +1,194 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <link rel="manifest" href="/wp-content/themes/maslow-entertainment/assets/manifests/climbup.json">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="Climb Up">
+  <link rel="apple-touch-icon" href="/wp-content/themes/maslow-entertainment/assets/img/climbup-hero-192.png">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no, viewport-fit=cover">
+  <meta name="theme-color" content="#07070f">
+  <title>Climb Up · MaslowGames — by Roman Maslow</title>
+  <link rel="icon" href="/wp-content/themes/maslow-entertainment/assets/img/climbup-hero-192.png">
+  <link rel="stylesheet" href="style.css">
+  <link rel="preload" href="Title.ttf" as="font" type="font/ttf" crossorigin>
+  <style>
+    @media (pointer:coarse) and (orientation:landscape) {
+      :root { --bar: 0px }
+      main { width: 100%; height: 100% }
+      footer { display: none }
+    }
+    .embedded-mobile { --bar: 0px }
+    .embedded-mobile main { width: 100%; height: 100% }
+    .embedded-mobile footer { display: none }
+  </style>
+  <script>
+    // CSS safe-area values are exposed by the top-level viewport, not its iframe.
+    function observeInsets(doc, rotates) {
+      const probe = doc.createElement("div");
+      probe.style.cssText = "position:fixed;visibility:hidden;pointer-events:none;padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)";
+      doc.documentElement.append(probe);
+      const view = doc.defaultView;
+      const read = () => {
+        const css = view.getComputedStyle(probe);
+        const [t,r,b,l] = [css.paddingTop,css.paddingRight,css.paddingBottom,css.paddingLeft].map(parseFloat);
+        const w = view.innerWidth, h = view.innerHeight;
+        if (!w || !h) return;
+        window.climbInsets = rotates && h > w ? [t/h,r/w,b/h,l/w] : [l/w,b/h,r/w,t/h];
+      };
+      const observer = new ResizeObserver(read);
+      observer.observe(probe);
+      view.addEventListener("resize", read);
+      view.addEventListener("pageshow", read);
+      read();
+      return () => {
+        observer.disconnect();
+        view.removeEventListener("resize", read);
+        view.removeEventListener("pageshow", read);
+        probe.remove();
+      };
+    }
+    // The portfolio embeds the player in a same-origin, rotatable iframe.
+    (() => {
+      const frame = window.frameElement;
+      if (!frame) observeInsets(document, false);
+      if (!frame || frame.parentElement?.id !== "rotWrap") return;
+      const host = frame.ownerDocument;
+      const stage = frame.closest("#gameStage");
+      const close = stage?.querySelector("#gameMobileClose");
+      if (!close || !stage.classList.contains("is-expanded")) return;
+
+      const shell = host.defaultView;
+      const installed = shell.navigator.standalone || shell.matchMedia("(display-mode: standalone)").matches;
+      if (!installed && !shell.matchMedia("(pointer: coarse)").matches) return;
+      document.documentElement.classList.add("embedded-mobile");
+
+      const viewport = host.querySelector('meta[name="viewport"]');
+      const original = viewport?.content;
+      if (viewport && !original.includes("viewport-fit"))
+        viewport.content = original + ", viewport-fit=cover";
+      const stopInsets = observeInsets(host, true);
+
+      // Override the theme's inline rotation values even on iOS resize events
+      // that arrive before the new viewport dimensions have settled.
+      const style = host.createElement("style");
+      style.textContent = `
+        body.game-expanded { overflow: hidden !important; overscroll-behavior: none }
+        #gameStage.is-expanded #gameMobileClose { display: none !important }
+        #gameStage.is-expanded #rotWrap {
+          width: 100dvw !important; height: 100dvh !important;
+          transform: none !important;
+        }
+        @media (orientation: portrait) {
+          #gameStage.is-expanded #rotWrap {
+            width: 100dvh !important; height: 100dvw !important;
+            transform-origin: left top !important;
+            transform: rotate(90deg) translateY(-100%) !important;
+          }
+        }`;
+      host.head.append(style);
+      const leave = () => {
+        if (stage.contains(frame)) close.click();
+      };
+      if (!installed) {
+        if (!shell.history.state?.climbUpPlaying)
+          shell.history.pushState({climbUpPlaying: true}, "", shell.location.href);
+        shell.addEventListener("popstate", leave, {once: true});
+      }
+      const cleanup = () => {
+        shell.removeEventListener("popstate", leave);
+        stopInsets();
+        if (viewport) viewport.content = original;
+        style.remove();
+        observer.disconnect();
+      };
+      const observer = new shell.MutationObserver(() => {
+        if (!stage.contains(frame)) cleanup();
+      });
+      observer.observe(frame.parentElement, {childList: true});
+      window.addEventListener("pagehide", event => {
+        if (!event.persisted) cleanup();
+      });
+    })();
+  </script>
+</head>
+<body>
+  <main id="stage">
+    <canvas id="game" width="{{{ WIDTH }}}" height="{{{ HEIGHT }}}" tabindex="0" aria-label="Climb Up"></canvas>
+    <div id="cover">
+      <div class="art"><div class="mountains"></div><div class="climber"></div></div>
+      <div class="sun"></div>
+      <section>
+        <h1>CLIMB <em>UP</em></h1>
+        <div id="meter">
+          <progress id="progress" value="0" max="100" aria-label="Loading"></progress>
+          <output id="percent" aria-hidden="true">0%</output>
+        </div>
+        <div id="failure" role="alert" hidden>
+          <p id="message"></p><button id="retry" type="button">Retry</button>
+        </div>
+      </section>
+      <div class="credits">
+        <a href="https://maslowgames.ru/" target="_blank" rel="noopener noreferrer">
+          <img src="peak.svg" alt="">
+          <strong>Maslow<span>Games</span></strong>
+          <small>by Roman Maslow</small>
+        </a>
+        <img class="engine" src="made-with-unity.png" alt="Made with Unity">
+      </div>
+    </div>
+    <aside id="rotate">
+      <svg width="70" height="70" viewBox="0 0 64 64" fill="none" stroke="currentColor" stroke-width="3" aria-hidden="true">
+        <rect x="9" y="24" width="46" height="25" rx="5"/><path d="M47 34v6M13 18a19 19 0 0 1 32-6l3 5m-11-3 11 3 2-11"/>
+      </svg>
+      <strong id="turn">Rotate your device to play</strong>
+    </aside>
+  </main>
+  <footer>
+    <a href="https://maslowgames.ru/" target="_blank" rel="noopener noreferrer">
+      <img src="peak.svg" width="32" height="32" alt="">
+      <strong>Maslow<span>Games</span></strong>
+      <small>by Roman Maslow</small>
+    </a>
+    <button id="about" type="button" aria-label="Credits" title="Credits">
+      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+        <circle cx="12" cy="12" r="9"/><path d="M12 11v6m0-10v2"/>
+      </svg>
+    </button>
+    <button id="expand" type="button" aria-label="Fullscreen" title="Fullscreen">
+      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <path d="M3 9V3h6m6 0h6v6m0 6v6h-6m-6 0H3v-6"/>
+      </svg>
+    </button>
+  </footer>
+  <dialog id="credits" aria-labelledby="author">
+    <strong id="author">MaslowGames · by Roman Maslow</strong>
+    <p>Climb Up was made with Unity®. Unity is a trademark or registered trademark of Unity Technologies</p>
+    <p>Copyright © 2005-2026 Unity Technologies. All rights reserved.</p>
+    <form method="dialog"><button>OK</button></form>
+  </dialog>
+  <script>
+    const loaderUrl = "Build/{{{ LOADER_FILENAME }}}";
+    const config = {
+      dataUrl: "Build/{{{ DATA_FILENAME }}}",
+      frameworkUrl: "Build/{{{ FRAMEWORK_FILENAME }}}",
+#if USE_THREADS
+      workerUrl: "Build/{{{ WORKER_FILENAME }}}",
+#endif
+#if USE_WASM
+      codeUrl: "Build/{{{ CODE_FILENAME }}}",
+#endif
+#if SYMBOLS_FILENAME
+      symbolsUrl: "Build/{{{ SYMBOLS_FILENAME }}}",
+#endif
+      streamingAssetsUrl: "StreamingAssets",
+      companyName: {{{ JSON.stringify(COMPANY_NAME) }}},
+      productName: {{{ JSON.stringify(PRODUCT_NAME) }}},
+      productVersion: {{{ JSON.stringify(PRODUCT_VERSION) }}}
+    };
+  </script>
+  <script src="launch.js"></script>
+</body>
+</html>

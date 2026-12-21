@@ -48,7 +48,7 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: 
   groupId: A
-  activeWindow: 3
+  activeWindow: 3.5
   warningTime: 1.5
   previewAlpha: 0.35
   previewPulse: 0.12
@@ -330,7 +330,7 @@ MonoBehaviour:
   - type: 1
     timeThreshold: 0
   - type: 2
-    timeThreshold: 60
+    timeThreshold: 55
 --- !u!1 &8239479236394748142
 GameObject:
   m_ObjectHideFlags: 0

@@ -143,6 +143,9 @@ public partial class ClimbController : MonoBehaviour
 
     private int     draggingPad = -1;
     private bool    broken;
+    public bool IsBroken => broken;
+    public PlatformCollisionLogic HeldSurface(int hand) =>
+        !broken && state[hand] == PadState.Gripped ? _gripTop[hand] : null;
     private float   breakTimer;
     private Camera  cam;
     private float   _logTimer;
@@ -191,6 +194,7 @@ public partial class ClimbController : MonoBehaviour
             return;
         }
 
+        CreateThumbPads();
         EnforceBodyConfig();
         EnforcePadConfig();
         SetupArmIK();
@@ -214,8 +218,12 @@ public partial class ClimbController : MonoBehaviour
     {
         if (_failRoutine != null) { StopCoroutine(_failRoutine); _failRoutine = null; }
         if (_ragdoll != null) _ragdoll.Restore();
+        finger = draggingPad = -1;
+        if (thumbs && thumbs.isActiveAndEnabled) thumbs.ShowDrag(-1, Vector2.zero);
         broken = false;
         breakTimer = 0f;
+        idleWeight = tension = 0;
+        checkpointStart = float.NegativeInfinity;
         facing.Reset();
         foreach (var ik in _armIK) if (ik != null) ik.ResetSolveHistory();
         transform.position = worldPos;
@@ -391,6 +399,7 @@ public partial class ClimbController : MonoBehaviour
         }
 
         // Покачивание ног
+        BindPoseBones(map);
         _legSwing = visualRig.gameObject.AddComponent<LegSwing>();
         map.TryGetValue("mixamorig:LeftUpLeg",  out _legSwing.leftUpLeg);
         map.TryGetValue("mixamorig:RightUpLeg", out _legSwing.rightUpLeg);
@@ -444,46 +453,48 @@ public partial class ClimbController : MonoBehaviour
         return bodyRb.transform.TransformPoint(new Vector3(x, shoulderLocalY, 0f));
     }
 
+    int PickPad(Vector2 screen)
+    {
+        Vector3 mw = ScreenToWorld(screen);
+        float best = .7f;
+        int candidate = -1;
+        for (int i = 0; i < 2; i++)
+        {
+            float d = Vector2.Distance(mw, padRb[i].position);
+            if (d < best) { best = d; candidate = i; }
+        }
+        return candidate;
+    }
+
+    bool BeginDrag(int pad)
+    {
+        if (pad < 0 || draggingPad >= 0 || state[1-pad] != PadState.Gripped) return false;
+        draggingPad = pad;
+        SetState(pad, PadState.Dragging);
+        ClimbUp.Tutorial.TutorialEvents.Raise(
+            ClimbUp.Tutorial.TutorialEventIds.PadDragStart, padRb[pad].gameObject);
+        return true;
+    }
+
     private void Update()
     {
 #if UNITY_EDITOR
         if (EditorTestInput) return;
 #endif
-        if (broken) return;
-        if (GameManager.Instance != null && GameManager.Instance.State != GameState.Playing) return;
-        if (ClimbUp.Tutorial.TutorialInputGate.GameInputBlocked) return;
-
-        if (Input.GetMouseButtonDown(0))
+        bool playing = !broken && (GameManager.Instance == null || GameManager.Instance.State == GameState.Playing)
+            && !BotLoadingView.LevelTransitionActive && !ClimbUp.Tutorial.TutorialInputGate.GameInputBlocked;
+        if (thumbs) UpdateThumbs(playing);
+        if (!playing) return;
+        if (!thumbs || (finger < 0 && Input.touchCount == 0))
         {
+            if (Input.GetMouseButtonDown(0))
+            {
 #if UNITY_EDITOR
-            if (DevBotPanel.BlocksPointer(Input.mousePosition)) return;
+                if (DevBotPanel.BlocksPointer(Input.mousePosition)) return;
 #endif
-            Vector3 mw = ScreenToWorld(Input.mousePosition);
-            float best = 0.7f; int candidate = -1;
-            for (int i = 0; i < 2; i++)
-            {
-                float d = Vector2.Distance(mw, padRb[i].position);
-                if (d < best) { best = d; candidate = i; }
+                BeginDrag(PickPad(Input.mousePosition));
             }
-            // Грабить можно ТОЛЬКО если второй пэд надёжно захвачен (есть опора)
-            if (candidate >= 0 && state[1 - candidate] == PadState.Gripped)
-            {
-                draggingPad = candidate;
-                SetState(draggingPad, PadState.Dragging);
-                ClimbUp.Tutorial.TutorialEvents.Raise(
-                    ClimbUp.Tutorial.TutorialEventIds.PadDragStart, padRb[draggingPad].gameObject);
-            }
-            else if (candidate >= 0 && debugLog)
-            {
-                Debug.Log($"[Climb] ГРАБ ЗАБЛОКИРОВАН Pad{candidate}: второй пэд не захвачен (state={state[1-candidate]})");
-            }
-        }
-        if (Input.GetMouseButtonUp(0) && draggingPad >= 0)
-        {
-            ClimbUp.Tutorial.TutorialEvents.Raise(
-                ClimbUp.Tutorial.TutorialEventIds.PadDragEnd, padRb[draggingPad].gameObject);
-            ReleasePad(draggingPad);
-            draggingPad = -1;
+            if (Input.GetMouseButtonUp(0) && draggingPad >= 0) FinishDrag();
         }
 
         if (showArmLines)
@@ -502,6 +513,7 @@ public partial class ClimbController : MonoBehaviour
     /// ⚠️ Событие только СООБЩАЕТ, ни на что не влияет: подписчиков может не быть вовсе.
     /// </summary>
     public static event System.Action<int, Vector3> PadGripped;
+    public static event System.Action<PlatformCollisionLogic, Vector3> SurfaceGripped;
     public static event System.Action GripBroken;
 
     private void SetState(int i, PadState s)
@@ -575,12 +587,13 @@ public partial class ClimbController : MonoBehaviour
         gripSurfaceY[i] = p.y;
         _gripTop[i] = best;   // запоминаем платформу — для срыва при её исчезновении (#7)
         SetState(i, PadState.Gripped);
+        SurfaceGripped?.Invoke(best, new Vector3(p.x, best.SurfaceY, p.z));
         return true;
     }
 
     private void FixedUpdate()
     {
-        if (broken) return;
+        if (broken || celebrating) return;
 
         if (allowFacingTurn)
         {
@@ -617,7 +630,7 @@ public partial class ClimbController : MonoBehaviour
         if (draggingPad >= 0)
         {
             Vector3 sh     = ShoulderFor(draggingPad);
-            Vector3 target = ScreenToWorld(Input.mousePosition);
+            Vector3 target = finger >= 0 ? touchTarget : ScreenToWorld(Input.mousePosition);
 #if UNITY_EDITOR
             if (EditorTestInput) target = EditorTestTarget;
 #endif
@@ -777,6 +790,7 @@ public partial class ClimbController : MonoBehaviour
 
     void OnDestroy()
     {
+        if (thumbs) Destroy(thumbs.gameObject);
         foreach (var ball in _handBalls) if (ball) Destroy(ball.gameObject);
     }
 
@@ -808,6 +822,7 @@ public partial class ClimbController : MonoBehaviour
         // Визуальный риг следует за капсулой-телом (позиция + наклон/свинг)
         visualRig.position = bodyRb.transform.TransformPoint(rigOffset);
         visualRig.rotation = bodyRb.transform.rotation * Quaternion.Euler(0f, facing.Yaw, 0f);
+        if (!broken) PoseTorso();
 
         // Palm-IK: каждый кадр ставим IK-таргет так, чтобы ЛАДОНЬ (точка handBallLocalPos на кисти)
         // села на КОНТРОЛЛЕР (пэд). Feed-forward 3 итерации = полная сходимость В КАДРЕ (плавно,
@@ -861,6 +876,7 @@ public partial class ClimbController : MonoBehaviour
         }
 
         _legSwing?.Solve();
+        if (!broken) PoseLegs();
     }
 
     /// <summary>
@@ -871,7 +887,7 @@ public partial class ClimbController : MonoBehaviour
     /// </summary>
     public void ForceBreak()
     {
-        if (broken) return;      // уже разорван — второй кувырок не нужен
+        if (broken || celebrating) return;      // уже разорван — второй кувырок не нужен
         TriggerBreak();
     }
 
@@ -888,6 +904,7 @@ public partial class ClimbController : MonoBehaviour
         }
 
         broken = true;
+        CameraController.Instance?.BeginFall(this);
         GripBroken?.Invoke();
         draggingPad = -1;
         // 2.5D-кувырок: вращение только вокруг Z (в плоскости экрана), позиция Z заморожена.
@@ -948,19 +965,27 @@ public partial class ClimbController : MonoBehaviour
     /// </summary>
     private IEnumerator FailWhenFallen()
     {
-        var fail = UnityEngine.Object.FindFirstObjectByType<FailCollider>();
-        Collider zone = fail != null ? fail.GetComponent<Collider>() : null;
+        // Spikes also use FailCollider but require actual contact.
+        int floorLayer = LayerMask.NameToLayer("FallArea");
+        var zones = FindObjectsByType<FailCollider>(FindObjectsSortMode.None);
         float deadline = Time.time + forceFailDelay;
 
         while (Time.time < deadline)
         {
-            if (zone != null)
+            if (!broken || (GameManager.Instance && GameManager.Instance.State == GameState.Fail)) yield break;
+            Vector3 bp = BodyPosition;
+            bool landed = false;
+            foreach (var zone in zones)
             {
-                var b = zone.bounds;
-                Vector3 bp = BodyPosition;
-                if (bp.y <= b.max.y && bp.x >= b.min.x && bp.x <= b.max.x)
-                    break;   // тело вошло в зону смерти
+                if (!zone || zone.gameObject.layer != floorLayer || !zone.TryGetComponent(out Collider floor) || !floor.enabled) continue;
+                var b = floor.bounds;
+                if (bp.y <= b.max.y && bp.x >= b.min.x && bp.x <= b.max.x && bp.z >= b.min.z && bp.z <= b.max.z)
+                {
+                    landed = true;
+                    break;
+                }
             }
+            if (landed) break;
             yield return new WaitForFixedUpdate();
         }
 

@@ -66,7 +66,7 @@ public static class BotLoadingBuilder
     public static void Build()
     {
         rounded = AssetDatabase.LoadAssetAtPath<Sprite>("Assets/Art/UI/Rounded.png");
-        font = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
+        font = AssetDatabase.LoadAssetAtPath<Font>("Assets/Fonts/ClimbUI.ttf");
         display = AssetDatabase.LoadAssetAtPath<Font>("Assets/Fonts/FredokaOne-Regular.ttf");
         var root = new GameObject("BotLoading", typeof(RectTransform), typeof(Canvas), typeof(CanvasScaler), typeof(GraphicRaycaster));
         try

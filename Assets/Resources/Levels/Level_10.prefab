@@ -962,7 +962,7 @@ MonoBehaviour:
   - type: 1
     timeThreshold: 0
   - type: 2
-    timeThreshold: 60
+    timeThreshold: 41
 --- !u!1001 &42678558450982977
 PrefabInstance:
   m_ObjectHideFlags: 0

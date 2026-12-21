@@ -1,3 +1,5 @@
+using System.Collections;
+using UnityEngine.SceneManagement;
 using System;
 using UnityEngine;
 using UnityEngine.UI;
@@ -28,6 +30,73 @@ public sealed class BotLoadingView : MonoBehaviour
         "Look for shortcuts. There's more than one way up."
     };
     public event Action Canceled;
+    [Min(0)] public float levelIntroSeconds = 1.5f;
+    [Min(0)] public float retryIntroSeconds = .35f;
+    private static BotLoadingView transition;
+    public static bool LevelTransitionActive => transition != null;
+
+    public void LoadLevel(int level, int sceneIndex, bool retry)
+    {
+        transition = this;
+        DontDestroyOnLoad(gameObject);
+        GetComponent<Canvas>().sortingOrder = 11000;
+        cancel.gameObject.SetActive(false);
+        Present(level);
+        if (artworks.Length > 0) ShowArtwork((level - 1) % artworks.Length);
+        Time.timeScale = 0;
+        StartCoroutine(LoadScene(level, sceneIndex, retry ? retryIntroSeconds : levelIntroSeconds));
+    }
+
+    private IEnumerator LoadScene(int level, int sceneIndex, float intro)
+    {
+        var group = gameObject.AddComponent<CanvasGroup>();
+        float elapsed = 0;
+        group.alpha = 0;
+        yield return null;
+        var prefab = Resources.LoadAsync<GameObject>($"{LevelLoader.ResourcesPath}/{LevelLoader.PrefabName(level)}");
+        while (!prefab.isDone || elapsed < .15f)
+        {
+            elapsed += Mathf.Min(Time.unscaledDeltaTime, .05f);
+            group.alpha = Mathf.Clamp01(elapsed / .15f);
+            SetProgress(.25f * prefab.progress * group.alpha, null);
+            yield return null;
+        }
+        if (!prefab.asset)
+        {
+            Debug.LogError($"Missing level prefab {level}");
+            Destroy(gameObject);
+            yield break;
+        }
+
+        var scene = SceneManager.LoadSceneAsync(sceneIndex);
+        scene.allowSceneActivation = false;
+        while (scene.progress < .9f || elapsed < intro)
+        {
+            elapsed += Mathf.Min(Time.unscaledDeltaTime, .05f);
+            float ready = Mathf.Min(scene.progress / .9f, elapsed / Mathf.Max(.01f, intro));
+            SetProgress(.25f + .7f * ready, null);
+            yield return null;
+        }
+        scene.allowSceneActivation = true;
+        yield return scene;
+        yield return null;
+        SetProgress(1, null);
+        yield return null;
+        while (group.alpha > 0)
+        {
+            group.alpha = Mathf.MoveTowards(group.alpha, 0, Mathf.Min(Time.unscaledDeltaTime, .05f) / .22f);
+            yield return null;
+        }
+        Destroy(gameObject);
+    }
+
+    private void OnDestroy()
+    {
+        if (transition != this) return;
+        transition = null;
+        Time.timeScale = 1;
+    }
+
     private float progress;
     private int currentArtwork, incomingArtwork = -1;
     private float artworkClock;

@@ -70,9 +70,17 @@ public class SceneController : MonoBehaviour
         => SaveSystem.UnlockNextLevel(GetCurrentScene(), LevelLoader.CampaignLevels);
 
     // ─── Private ─────────────────────────────────────────────────────────────
-    private void LoadGameScene(int levelIndex)
+    public static void LoadGameScene(int levelIndex)
     {
+        if (BotLoadingView.LevelTransitionActive) return;
+        bool retry = SceneManager.GetActiveScene().buildIndex == GAME_INDEX && LevelLoader.PendingLevel == levelIndex;
         LevelLoader.PendingLevel = levelIndex;
+        var fader = ScreenFader.Instance;
+        if (fader && fader.LevelLoading)
+        {
+            Instantiate(fader.LevelLoading).LoadLevel(levelIndex, GAME_INDEX, retry);
+            return;
+        }
         LoadScene(GAME_INDEX);
     }
 

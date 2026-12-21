@@ -429,7 +429,7 @@ public partial class LevelEditorWindow : EditorWindow
         EditorGUILayout.PropertyField(so.FindProperty("botFinishSeconds"), new GUIContent("Бот · финиш (с)"));
         EditorGUILayout.PropertyField(so.FindProperty("botAllKeysSeconds"), new GUIContent("Бот · ключи + финиш (с)"));
         if (cfg.botFinishSeconds > 0)
-            EditorGUILayout.HelpBox($"Финиш + 25%, вверх до 5 с — {cfg.SuggestedTimeLimit:0} с. Порог задаётся в BeatTime отдельно.", MessageType.Info);
+            EditorGUILayout.HelpBox($"Финиш + 15%, до ближайшей секунды — {cfg.SuggestedTimeLimit:0} с. Порог задаётся в BeatTime отдельно.", MessageType.Info);
         EditorGUILayout.PropertyField(tasks, new GUIContent("Tasks (звёзды)"), true);
         if (so.ApplyModifiedProperties())
             EditorSceneManager.MarkSceneDirty(_root.scene);

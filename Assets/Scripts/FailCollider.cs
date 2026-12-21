@@ -16,7 +16,7 @@ public class FailCollider : MonoBehaviour
 
     private void TryFail(Collider other)
     {
-        if (other == null) return;
+        if (other == null || (GameManager.Instance && GameManager.Instance.State == GameState.Win)) return;
         // Принадлежит игроку? (корень иерархии содержит ClimbController)
         var player = other.transform.root.GetComponentInChildren<ClimbController>();
         if (player == null) return;

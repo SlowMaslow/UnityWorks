@@ -17,7 +17,7 @@ public class LevelConfig : MonoBehaviour
     [Min(0), Tooltip("Все ключи и финиш. Не влияет на звезду за скорость.")]
     public float botAllKeysSeconds;
 
-    public float SuggestedTimeLimit => Mathf.Ceil(botFinishSeconds * 1.25f / 5f) * 5f;
+    public float SuggestedTimeLimit => Mathf.Round(botFinishSeconds * 1.15f);
     /// <summary>Типы задач под звёзды. Добавить новый тип = новый case в оценке (LevelManager).</summary>
     public enum StarTaskType
     {

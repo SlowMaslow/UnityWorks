@@ -15,6 +15,9 @@ public class ScreenFader : MonoBehaviour
     [SerializeField] private Image fadeImage;
     [SerializeField] private float fadeDuration = 0.35f;
 
+    [SerializeField] private BotLoadingView levelLoading;
+    public BotLoadingView LevelLoading => levelLoading;
+
     private void Awake()
     {
         if (Instance != null && Instance != this) { Destroy(gameObject); return; }
@@ -28,6 +31,12 @@ public class ScreenFader : MonoBehaviour
     }
     private void Start()
     {
+        if (BotLoadingView.LevelTransitionActive && fadeImage != null)
+        {
+            SetAlpha(0f);
+            fadeImage.gameObject.SetActive(false);
+            return;
+        }
         StartCoroutine(FadeIn());
     }
 
@@ -99,24 +108,25 @@ public class ScreenFader : MonoBehaviour
     {
         if (fadeImage != null) { fadeImage.gameObject.SetActive(true); SetAlpha(0f); }
 
+        const float duration = .18f;
         float e = 0f;
-        while (e < fadeDuration)
+        while (e < duration)
         {
             e += Mathf.Min(Time.unscaledDeltaTime, 0.05f);
-            SetAlpha(Mathf.Lerp(0f, 1f, Mathf.Clamp01(e / fadeDuration)));
+            SetAlpha(Mathf.Lerp(0f, 1f, Mathf.Clamp01(e / duration)));
             yield return null;
         }
         SetAlpha(1f);
 
         atBlack?.Invoke();
         yield return null;
-        yield return new WaitForSecondsRealtime(0.6f); // осадка (Dangling→грип→вис) проходит ПОД чёрным → проявляется устаканенным
+        yield return new WaitForSecondsRealtime(.16f); // осадка (Dangling→грип→вис) проходит ПОД чёрным → проявляется устаканенным
 
         e = 0f;
-        while (e < fadeDuration)
+        while (e < duration)
         {
             e += Mathf.Min(Time.unscaledDeltaTime, 0.05f);
-            SetAlpha(Mathf.Lerp(1f, 0f, Mathf.Clamp01(e / fadeDuration)));
+            SetAlpha(Mathf.Lerp(1f, 0f, Mathf.Clamp01(e / duration)));
             yield return null;
         }
         SetAlpha(0f);

@@ -21,14 +21,25 @@ Shader "ClimbUp/Forest Panorama"
             {
                 v2f o;
                 o.vertex = UnityObjectToClipPos(input.vertex);
+                // Preserve parallax projection but depth-test the scenery behind all opaque surfaces.
+                #if defined(UNITY_REVERSED_Z)
+                    o.vertex.z = 0;
+                #else
+                    o.vertex.z = o.vertex.w;
+                #endif
                 o.texcoord = input.texcoord;
                 return o;
             }
             float _Overlap;
+            float4 _Breeze; // lateral drift, crown ripple, aerial perspective, warm light
             fixed4 Panorama(v2f input) : SV_Target
             {
                 // Adjacent copies meet halfway through their shared strip.
                 float2 uv = input.texcoord;
+                // One full wave across a repeat keeps the sample offset equal on both seams.
+                float crown = smoothstep(.18, .92, uv.y);
+                float wave = 1 - abs(uv.x*2 - 1);
+                uv.x += crown * (_Breeze.x + _Breeze.y * wave * wave);
                 float period = 1 - _Overlap;
                 uv.x = (uv.x - .5) * period + .5;
                 fixed4 c = tex2D(_MainTex, uv);
@@ -48,6 +59,8 @@ Shader "ClimbUp/Forest Panorama"
                     back *= 1 - smoothstep(.72 * _Overlap, _Overlap, x);
                     c = front + back * (1 - front.a);
                 }
+                c.rgb = lerp(c.rgb, half3(.68,.87,1)*c.a, _Breeze.z*(1-.45*crown));
+                c.rgb += half3(1,.76,.34)*_Breeze.w*crown*c.a;
                 return c;
             }
             ENDCG

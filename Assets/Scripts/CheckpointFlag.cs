@@ -30,6 +30,8 @@ public class CheckpointFlag : MonoBehaviour
         int pads = LayerMask.NameToLayer("Pads");
         if (other.gameObject.layer != pads && rb.gameObject.layer != pads) return; // только пэды
 
+        var player = rb.transform.root.GetComponentInChildren<ClimbController>();
+        if (player && player.IsBroken) return;
         Vector3 spawn = spawnPoint != null ? spawnPoint.position : transform.position + spawnOffset;
         LevelManager.Instance?.SetCheckpoint(spawn);
 

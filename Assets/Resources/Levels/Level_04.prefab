@@ -715,7 +715,7 @@ MonoBehaviour:
   - type: 1
     timeThreshold: 0
   - type: 2
-    timeThreshold: 65
+    timeThreshold: 57
 --- !u!1 &4758848621982148482
 GameObject:
   m_ObjectHideFlags: 0

@@ -100,7 +100,7 @@ public static class ArcadeUIBuilder
         var dim=Image(name,parent,Vector2.zero,Vector2.zero,new Color(.025f,.05f,.12f,.91f),false);
         Stretch((RectTransform)dim.transform);dim.raycastTarget=true;
         panel=(RectTransform)Card("Panel",dim.transform,size,Vector2.zero).transform;
-        panel.gameObject.AddComponent<UIFit>();
+        panel.gameObject.AddComponent<UIFit>().modal=true;
         return dim.gameObject;
     }
     static Button Header(Transform panel,string title,float width)
@@ -192,13 +192,51 @@ public static class ArcadeUIBuilder
     }
     static GameObject Continue()
     {
-        var go=Overlay("Continue",null,out var panel,new Vector2(550,460));var v=go.AddComponent<ContinueView>();
-        Label("Badge",panel,"ЕЩЁ ПОПЫТКА?",new Vector2(460,50),new Vector2(0,155),32,Gold);
-        Label("Symbol",panel,"↻",new Vector2(140,80),new Vector2(0,72),64,Teal);
-        Label("Message",panel,"Продолжи с контрольной точки.\nВремя и собранные ключи сохранятся.",new Vector2(460,68),new Vector2(0,-10),20,Paper);
-        v.continueButton=Button("ContinueAd",panel,"ПРОДОЛЖИТЬ • РЕКЛАМА",new Vector2(436,62),new Vector2(0,-99),Gold,20);
-        v.retryButton=Button("Retry",panel,"НАЧАТЬ ЗАНОВО",new Vector2(300,48),new Vector2(0,-171),Hex("A7BEDF"),18);
+        var go=Overlay("Continue",null,out var panel,new Vector2(510,346));var v=go.AddComponent<ContinueView>();
+        go.GetComponent<Image>().color=new Color(.025f,.05f,.12f,.64f);
+        v.badge=Label("Badge",panel,"СОРВАЛСЯ!",new Vector2(392,50),new Vector2(0,112),26,Paper);
+        v.stats=Label("Stats",panel,"00:00   •   КЛЮЧИ 0/3",new Vector2(440,40),new Vector2(0,51),24,Teal);
+        v.message=Label("Message",panel,"Время, монеты и ключи сохранятся.",new Vector2(460,36),new Vector2(0,14),19,Paper);
+        v.continueButton=Button("ContinueAd",panel,"С ЧЕКПОИНТА",new Vector2(436,62),new Vector2(0,-46),Gold,20);
+        v.retryButton=Button("Retry",panel,"ЗАНОВО",new Vector2(210,48),new Vector2(-113,-116),Hex("A7BEDF"),18);
+        v.menuButton=Button("Menu",panel,"В МЕНЮ",new Vector2(210,48),new Vector2(113,-116),Hex("A7BEDF"),18);
+        ConfigureLoss(v);
         return Save(go,"Continue");
+    }
+    public static void ConfigureLoss(ContinueView v)
+    {
+        rounded=AssetDatabase.LoadAssetAtPath<Sprite>("Assets/Art/UI/Rounded.png");
+        font=AssetDatabase.LoadAssetAtPath<Font>("Assets/Fonts/ClimbUI.ttf");
+        var p=(RectTransform)v.badge.transform.parent;
+        p.sizeDelta=new Vector2(510,422);
+        v.badge.rectTransform.anchoredPosition=new Vector2(0,154);
+        if(p.Find("TitlePlate") is RectTransform plate) plate.anchoredPosition=v.badge.rectTransform.anchoredPosition;
+        v.stats.rectTransform.anchoredPosition=new Vector2(0,104);
+        v.stats.fontSize=v.stats.resizeTextMaxSize=18;
+        v.stats.SetLocalized("LEVEL 01   •   00:00","УРОВЕНЬ 01   •   00:00");
+        v.message.rectTransform.anchoredPosition=new Vector2(0,64);
+        v.message.SetLocalized("LOST THIS RUN","ПОТЕРЯНО ЗА ПОПЫТКУ");
+        v.message.fontSize=v.message.resizeTextMaxSize=19;
+        v.message.resizeTextForBestFit=true;
+        v.message.resizeTextMinSize=14;
+        ((RectTransform)v.continueButton.transform).anchoredPosition=new Vector2(0,-80);
+        ((RectTransform)v.retryButton.transform).anchoredPosition=new Vector2(-113,-151);
+        ((RectTransform)v.menuButton.transform).anchoredPosition=new Vector2(113,-151);
+        if(!v.coins) v.coins=ResourceChip(p,"Coin",-101,Gold,out v.coinCount);
+        if(!v.keys) v.keys=ResourceChip(p,"Key",101,Teal,out v.keyCount);
+    }
+
+    static RectTransform ResourceChip(Transform parent,string name,float x,Color tint,out Text count)
+    {
+        var chip=Image(name,parent,new Vector2(184,70),new Vector2(x,3),Ink).rectTransform;
+        var icon=Image("Icon",chip,new Vector2(70,70),new Vector2(-46,2),Color.white,false);
+        icon.sprite=AssetDatabase.LoadAssetAtPath<Sprite>("Assets/Art/UI/Rewards/"+name+".png");
+        icon.preserveAspect=true;
+        count=Label("Count",chip,"1",new Vector2(89,58),new Vector2(35,0),34,tint);
+        count.resizeTextForBestFit=true;
+        count.resizeTextMinSize=16;
+        count.resizeTextMaxSize=34;
+        return chip;
     }
     static void Tutorial()
     {
@@ -213,7 +251,7 @@ public static class ArcadeUIBuilder
         foreach(var text in new[]{view.hint,view.subtitle,view.steps}) {text.resizeTextForBestFit=true;text.resizeTextMinSize=11;text.resizeTextMaxSize=text.fontSize;}
         tutorialAsset=Save(panel.gameObject,"TutorialHint");
         var highlight=Rect("TutorialHighlight",null,new Vector2(110,110),Vector2.zero);
-        var ring=Label("Ring",highlight,"○",new Vector2(110,110),Vector2.zero,94,Gold);ring.fontStyle=FontStyle.Bold;
+        var ring=Label("Ring",highlight,"○",new Vector2(110,110),Vector2.zero,94,Gold);ring.fontStyle=FontStyle.Bold;ring.verticalOverflow=VerticalWrapMode.Overflow;
         highlightAsset=Save(highlight.gameObject,"TutorialHighlight");
         var layer=new GameObject("TutorialRingCanvas",typeof(RectTransform),typeof(Canvas));
         var canvas=layer.GetComponent<Canvas>();canvas.renderMode=RenderMode.ScreenSpaceOverlay;canvas.sortingOrder=50;
@@ -338,7 +376,7 @@ public static class ArcadeUIBuilder
         UnityEventTools.AddPersistentListener(Button("Home",top,"⌂",new Vector2(54,48),new Vector2(-371,0),Hex("A7BEDF"),30).onClick,nav.LoadMainMenu);
         UnityEventTools.AddPersistentListener(Button("Retry",top,"↻",new Vector2(54,48),new Vector2(300,0),Teal,30).onClick,nav.ReloadCurrentScene);
         AddLiveStarsAndDebug(go);
-        var tasks=Rect("Tasks",safe,Vector2.zero,Vector2.zero);Stretch(tasks);
+        var tasks=Rect("Tasks",safe,Vector2.zero,Vector2.zero);Stretch(tasks);tasks.gameObject.AddComponent<RectMask2D>();
         var taskPanel=Card("Panel",tasks,new Vector2(276,208),Vector2.zero);var tr=(RectTransform)taskPanel.transform;
         tr.anchorMin=tr.anchorMax=new Vector2(0,.5f);tr.pivot=new Vector2(0,.5f);taskPanel.raycastTarget=false;
         Label("Title",tr,"ЦЕЛИ УРОВНЯ",new Vector2(256,32),new Vector2(0,77),19,Gold);
@@ -353,7 +391,7 @@ public static class ArcadeUIBuilder
         var winRoot=Rect("WinScreen",safe,Vector2.zero,Vector2.zero);Stretch(winRoot);
         var dimmer=winRoot.gameObject.AddComponent<Image>();dimmer.color=new Color(.025f,.05f,.12f,.85f);dimmer.raycastTarget=true;
         var winPanel=Card("Panel",winRoot,new Vector2(600,568),Vector2.zero);
-        winPanel.gameObject.AddComponent<UIFit>();
+        winPanel.gameObject.AddComponent<UIFit>().modal=true;
         Label("Title",winPanel.transform,"УРОВЕНЬ ПРОЙДЕН!",new Vector2(540,64),new Vector2(0,214),34,Paper);
         Label("Subtitle",winPanel.transform,"Ещё одна вершина — твоя",new Vector2(530,34),new Vector2(0,160),18,Teal);
         var winStars=Stars(winPanel.transform,new Vector2(0,92),46);
@@ -412,7 +450,7 @@ public static class ArcadeUIBuilder
     {
         if(Application.isPlaying) throw new Exception("Stop Play Mode first");
         rounded=AssetDatabase.LoadAssetAtPath<Sprite>("Assets/Art/UI/Rounded.png");
-        font=Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
+        font=AssetDatabase.LoadAssetAtPath<Font>("Assets/Fonts/ClimbUI.ttf");
         buttonAsset=AssetDatabase.LoadAssetAtPath<GameObject>(Root+"/ActionButton.prefab");
         var menu=PrefabUtility.LoadPrefabContents(Root+"/MenuUI.prefab");
         try
@@ -449,7 +487,7 @@ public static class ArcadeUIBuilder
         importer.spriteBorder=new Vector4(24,24,24,24);
         importer.SaveAndReimport();
         rounded=AssetDatabase.LoadAssetAtPath<Sprite>(path);
-        font=Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");display=AssetDatabase.LoadAssetAtPath<Font>("Assets/Fonts/FredokaOne-Regular.ttf");
+        font=AssetDatabase.LoadAssetAtPath<Font>("Assets/Fonts/ClimbUI.ttf");display=AssetDatabase.LoadAssetAtPath<Font>("Assets/Fonts/FredokaOne-Regular.ttf");
     }
     [MenuItem("ClimbUp/UI/Create arcade prefab set (once)")]
     public static void Build()
@@ -494,4 +532,3 @@ public static class ArcadeUIBuilder
         EditorSceneManager.MarkSceneDirty(scene);EditorSceneManager.SaveScene(scene);
     }
 }
-

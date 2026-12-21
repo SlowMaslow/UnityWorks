@@ -28,6 +28,8 @@ MonoBehaviour:
     highlights:
     - targetId: blue_pad
       color: {r: 1, g: 0.85, b: 0.1, a: 1}
+    - targetId: zone_1
+      color: {r: 0.2509804, g: 0.54901963, b: 1, a: 0.54901963}
     actions: []
     setFlagOnEnter: 
     setFlagOnComplete: 
@@ -60,12 +62,17 @@ MonoBehaviour:
     subRu: "Синий оставь на опоре."
     dragFrom: "red_pad"
     dragTo: "zone_2"
+    dragVia:
+    - {x: -1.35, y: -2.35}
+    - {x: -1.35, y: 0.1}
     condition:
       rid: 7932376582882853242
     autoAdvanceDelay: 0
     highlights:
     - targetId: red_pad
       color: {r: 1, g: 0.85, b: 0.1, a: 1}
+    - targetId: zone_2
+      color: {r: 1, g: 0.2509804, b: 0.2509804, a: 0.55}
     actions: []
     setFlagOnEnter: 
     setFlagOnComplete: 
@@ -73,11 +80,14 @@ MonoBehaviour:
     stopAfterComplete: 0
   - id: place_red
     hintText: "MOVE TO THE RED RING"
-    subText: "Release on the ledge."
+    subText: "Go around the left edge."
     hintRu: "ВЕДИ ПЭД В КРАСНЫЙ КРУГ"
-    subRu: "Отпусти его на уступе."
+    subRu: "Обогни уступ слева."
     dragFrom: "red_pad"
     dragTo: "zone_2"
+    dragVia:
+    - {x: -1.35, y: -2.35}
+    - {x: -1.35, y: 0.1}
     condition:
       rid: 7932376582882853243
     autoAdvanceDelay: 0

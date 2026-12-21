@@ -13,6 +13,8 @@ public class WinScreenController : MonoBehaviour
     [SerializeField] private Text doubleCoinsLabel, adStatus;
     [SerializeField] private CollectionRewardView collection;
     [SerializeField] private GameObject[] hideOnWin;
+    [SerializeField] WorldFinale finalePrefab;
+    bool showFinale;
     private CoinRewardClaim bonus;
     private bool shown, animating;
     private Coroutine countAnimation;
@@ -21,9 +23,18 @@ public class WinScreenController : MonoBehaviour
     {
         overlayRoot.SetActive(false);
         LevelManager.OnLevelCompleted+=Show;
-        nextLevelBtn.onClick.AddListener(()=>FindFirstObjectByType<SceneController>()?.LoadNextScene());
+        nextLevelBtn.onClick.AddListener(Next);
         menuBtn.onClick.AddListener(()=>FindFirstObjectByType<SceneController>()?.LoadMainMenu());
         doubleCoinsBtn.onClick.AddListener(DoubleCoins);
+    }
+    void Next()
+    {
+        if (!showFinale) { FindFirstObjectByType<SceneController>()?.LoadNextScene(); return; }
+        if (bonus.Pending || !overlayRoot.activeSelf) return;
+        StopAllCoroutines();
+        var finale = Instantiate(finalePrefab, overlayRoot.transform.parent, false);
+        overlayRoot.SetActive(false);
+        finale.Show();
     }
     void OnDestroy() => LevelManager.OnLevelCompleted-=Show;
     private void Show(LevelResult result)
@@ -32,6 +43,14 @@ public class WinScreenController : MonoBehaviour
         shown=true;animating=true;
         bonus=new CoinRewardClaim(result.CoinsEarned);
         foreach(var go in hideOnWin)if(go!=null)go.SetActive(false);
+        StartCoroutine(AfterCelebration(result));
+    }
+
+    IEnumerator AfterCelebration(LevelResult result)
+    {
+        var player = FindFirstObjectByType<ClimbController>();
+        if (player && player.isActiveAndEnabled && player.visualRig && !player.IsBroken)
+            yield return new WaitForSeconds(ClimbController.VictorySeconds);
         overlayRoot.transform.SetAsLastSibling();overlayRoot.SetActive(true);
         timeText.text=System.TimeSpan.FromSeconds(Mathf.Max(0,result.time)).ToString(@"mm\:ss");
         string keys = result.artifactsCollected+" / "+result.artifactsTotal;
@@ -44,8 +63,11 @@ public class WinScreenController : MonoBehaviour
         coinsText.text="+0";
         adStatus.SetLocalized(RewardDetails(result, false), RewardDetails(result, true));
         collection.Prepare(result);UpdateButtons();
-        ShowWorldResult(result.levelIndex);
-        StartCoroutine(Present(result));
+        showFinale = finalePrefab && WorldFinale.Qualifies(result);
+        if (showFinale)
+            nextLevelBtn.GetComponentInChildren<Text>(true).SetLocalized("WORLD SUMMARY  ›", "ИТОГИ МИРА  ›");
+        else ShowWorldResult(result.levelIndex);
+        yield return Present(result);
     }
     private static string RewardDetails(LevelResult result, bool ru)
     {

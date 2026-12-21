@@ -22,6 +22,9 @@ public class ParallaxLayer : MonoBehaviour
     private Camera _camera;
     private Vector2 _spriteSize;
     private float _travel;
+    [System.NonSerialized] public float driftMultiplier = 1;
+    [System.NonSerialized] public float altitudeOffset;
+    [System.NonSerialized] public float verticalLimit;
 
     private Transform   _cam;
     private Vector3     _startPos;
@@ -83,12 +86,14 @@ public class ParallaxLayer : MonoBehaviour
             var p = transform.position;
             p.x = _startPos.x + (_cam.position.x - _camStart.x);
             p.y = _startPos.y + (_cam.position.y - _camStart.y) * parallaxFactor.y;
+            if (verticalLimit > 0)
+                p.y = _cam.position.y + Mathf.Clamp(p.y - _cam.position.y, -verticalLimit, verticalLimit) + altitudeOffset;
             transform.position = p;
 
             // Прокрутка тайлов внутри родителя (даёт параллакс по X), бесшовный wrap каждые _tileWLocal.
             float scale = Mathf.Max(0.0001f, transform.lossyScale.x);
             if (driftSpeed != 0)
-                _travel = Mathf.Repeat(_travel + driftSpeed * Time.deltaTime / scale, 2 * _tileWLocal);
+                _travel = Mathf.Repeat(_travel + driftSpeed * driftMultiplier * Time.deltaTime / scale, 2 * _tileWLocal);
             float scrollLocal = (_cam.position.x - _camStart.x) * (1f - parallaxFactor.x) / scale - _travel;
             // Keep the nearest copy in the middle, with a neighbour on either side.
             int center = Mathf.RoundToInt(scrollLocal / _tileWLocal);

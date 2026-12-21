@@ -10,6 +10,7 @@ public static class LevelLoader
     /// <summary>Индекс уровня (1-based) для загрузки при старте GameScene.</summary>
     public static int PendingLevel = 1;
     public static bool ShowLevelsOnReturn;
+    public static int DetailOnReturn;
     public static int CampaignLevels
     {
         get

@@ -20,16 +20,8 @@ public sealed class WorldCatalog : ScriptableObject
     [Header("Страницы без игровых уровней")]
     public Sprite volcanoArt;
     public Sprite secretArt;
-    [Min(1)] public int secretStars = 36;
-    public int EarnedStars
-    {
-        get
-        {
-            int stars = 0, last = CampaignLevels;
-            for (int level = 1; level <= last; level++) stars += SaveSystem.GetLevelStars(level);
-            return stars;
-        }
-    }
+    public Sprite mysteryCover;
+    public Sprite SecretPreview(bool revealed) => revealed ? secretArt : mysteryCover;
     public static WorldCatalog Instance => Resources.Load<WorldCatalog>("WorldCatalog");
     // Only the contiguous, published part of the catalog participates in saves.
     public int CampaignLevels

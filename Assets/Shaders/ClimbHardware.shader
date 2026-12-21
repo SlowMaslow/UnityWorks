@@ -28,6 +28,7 @@ Shader "ClimbUp/Hardware"
                 float4 pos : SV_POSITION;
                 half3 normal : TEXCOORD0;
                 float2 band : TEXCOORD1;
+                float glint : TEXCOORD2;
             };
             v2f vert(appdata_base input)
             {
@@ -36,6 +37,9 @@ Shader "ClimbUp/Hardware"
                 o.pos = UnityObjectToClipPos(input.vertex);
                 o.normal = UnityObjectToWorldNormal(input.normal);
                 o.band = input.texcoord.xy;
+                float3 center = unity_ObjectToWorld._m03_m13_m23;
+                float phase = frac(_Time.y*.16 + (_Charge < 0 ? dot(center.xy,float2(.041,.077)) : .29*_Color.b));
+                o.glint = dot(o.normal,half3(.85,.38,-.1)) - (phase*22 - 1.4);
                 return o;
             }
             fixed4 frag(v2f i) : SV_Target
@@ -59,7 +63,11 @@ Shader "ClimbUp/Hardware"
                 else if (i.band.x > 2.5)
                     color = lerp(team*.45, saturate(team*1.25+.5), saturate(_Charge+_Flash));
                 else if (i.band.x > 1.5)
+                {
                     color = half3(.41,.57,.76) * (.65+.6*light) + .18*spec;
+                    half shine = saturate(1-abs(i.glint)*4);
+                    color += half3(.72,.79,.84)*shine*shine*saturate(_Color.a);
+                }
                 else if (i.band.x > .5)
                     color = ink + half3(.09,.13,.18)*light;
                 else

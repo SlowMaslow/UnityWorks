@@ -69,7 +69,7 @@ MonoBehaviour:
   groupId: C
   inverted: 0
   crushOnReturn: 1
-  activeWindow: 10
+  activeWindow: 12
   warningTime: 3
   previewAlpha: 0.35
   previewSortingOrder: 12
@@ -167,7 +167,7 @@ MonoBehaviour:
   groupId: D
   inverted: 0
   crushOnReturn: 1
-  activeWindow: 7
+  activeWindow: 9
   warningTime: 3
   previewAlpha: 0.35
   previewSortingOrder: 12
@@ -322,7 +322,7 @@ MonoBehaviour:
   groupId: E
   inverted: 0
   crushOnReturn: 1
-  activeWindow: 6
+  activeWindow: 8
   warningTime: 3
   previewAlpha: 0.35
   previewSortingOrder: 12
@@ -940,7 +940,7 @@ MonoBehaviour:
   - type: 1
     timeThreshold: 0
   - type: 2
-    timeThreshold: 75
+    timeThreshold: 67
 --- !u!1 &8427973703390056078
 GameObject:
   m_ObjectHideFlags: 0

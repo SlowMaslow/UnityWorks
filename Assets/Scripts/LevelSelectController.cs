@@ -1,7 +1,6 @@
 using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.UI;
-using UnityEngine.SceneManagement;
 
 /// <summary>Level navigation and data binding. All layout lives in prefabs.</summary>
 public class LevelSelectController : MonoBehaviour
@@ -15,10 +14,12 @@ public class LevelSelectController : MonoBehaviour
     [SerializeField] Text worldTitle, worldPage;
     [SerializeField] GameObject fullVersionPanel;
     [SerializeField] Image worldArtwork;
+    [SerializeField] Image volcanoHero, secretHero;
+    [SerializeField] GameObject mysteryMark;
     [SerializeField] Button testLevelButton;
     [SerializeField] GameObject secretPreview;
-    [SerializeField] Text starCount, secretHint;
-    [SerializeField] Image starFill;
+    [SerializeField] Text keyCount, secretHint;
+    [SerializeField] Image keyFill;
     int worldIndex;
     WorldCatalog catalog;
     int selectedLevel;
@@ -76,9 +77,9 @@ public class LevelSelectController : MonoBehaviour
         if(worldTitle!=null)worldTitle.text=secret ? GameLanguage.Text("SECRET WORLD","СЕКРЕТНЫЙ МИР") : volcano ? GameLanguage.Text("VOLCANO","ВУЛКАН") : world!=null?world.LocalizedTitle:GameLanguage.Text("SELECT LEVEL","ВЫБЕРИ УРОВЕНЬ");
         if(worldPage!=null)worldPage.text=GameLanguage.Text("WORLD ", "МИР ")+$"{worldIndex+1} / {(catalog!=null?catalog.VisibleWorlds:1)}";
         if (secret && secretPreview)
-            secretHint.text = catalog.EarnedStars >= Mathf.Max(1, catalog.secretStars)
-                ? GameLanguage.Text("All stars collected!", "Все звёзды собраны!")
-                : GameLanguage.Text("Collect every star in World 1", "Собери все звёзды первого мира");
+            secretHint.text = SaveSystem.SecretPackUnlocked || ArtifactCatalog.PackComplete
+                ? GameLanguage.Text("Collection complete!", "Коллекция собрана!")
+                : GameLanguage.Text("Collect every key in World 1", "Собери все ключи первого мира");
     }
 
     void RefreshWorld()
@@ -96,20 +97,24 @@ public class LevelSelectController : MonoBehaviour
         selectedLevel=0;
         cardContainer.gameObject.SetActive(!preview);
         if(fullVersionPanel!=null)fullVersionPanel.SetActive(preview);
+        bool revealed = secret && (SaveSystem.SecretPackUnlocked || ArtifactCatalog.PackComplete);
         if(worldArtwork!=null)
         {
-            worldArtwork.sprite=secret ? catalog.secretArt : volcano ? catalog.volcanoArt : preview && world!=null ? world.previewArt : null;
+            worldArtwork.sprite=secret ? catalog.SecretPreview(revealed) : volcano ? catalog.volcanoArt : preview && world!=null ? world.previewArt : null;
             worldArtwork.enabled=worldArtwork.sprite!=null;
         }
+        if (mysteryMark) mysteryMark.SetActive(secret && !revealed);
+        if (volcanoHero) volcanoHero.gameObject.SetActive(volcano);
+        if (secretHero) secretHero.gameObject.SetActive(revealed);
         if (secretPreview) secretPreview.SetActive(secret);
         if (secret && secretPreview)
         {
-            int stars = catalog.EarnedStars;
-            int goal = Mathf.Max(1, catalog.secretStars);
-            starCount.text = $"{stars} / {goal}";
-            float fraction = Mathf.Clamp01((float)stars / goal);
-            starFill.rectTransform.anchorMax = new Vector2(fraction, 1f);
-            starFill.enabled = fraction > 0;
+            int collected = ArtifactCatalog.PackCollected;
+            int goal = ArtifactCatalog.PackTotal;
+            keyCount.text = $"{collected} / {goal}";
+            float fraction = Mathf.Clamp01((float)collected / Mathf.Max(1,goal));
+            keyFill.rectTransform.anchorMax = new Vector2(fraction, 1f);
+            keyFill.enabled = fraction > 0;
         }
         if(preview)return;
         foreach(Transform child in cardContainer){child.gameObject.SetActive(false);Destroy(child.gameObject);}
@@ -128,7 +133,7 @@ public class LevelSelectController : MonoBehaviour
         detailView.gameObject.SetActive(false);
         ArcadeWindow.Close(levelSelectPanel);
     }
-    void ShowDetail(int level)
+    public void ShowDetail(int level)
     {
         selectedLevel=level;
         detailView.gameObject.SetActive(true);
@@ -154,10 +159,5 @@ public class LevelSelectController : MonoBehaviour
             row.color=done ? new Color(.37f,.9f,.74f) : new Color(.9f,.93f,1);
         }
     }
-    static void LoadLevel(int level)
-    {
-        LevelLoader.PendingLevel=level;
-        if(ScreenFader.Instance!=null) ScreenFader.Instance.FadeToScene(1);
-        else {Time.timeScale=1;SceneManager.LoadScene(1);}
-    }
+    static void LoadLevel(int level) => SceneController.LoadGameScene(level);
 }

@@ -34,5 +34,8 @@ public sealed class MenuView : MonoBehaviour
         if (!LevelLoader.ShowLevelsOnReturn) return;
         LevelLoader.ShowLevelsOnReturn = false;
         levels.Show();
+        int detail = LevelLoader.DetailOnReturn;
+        LevelLoader.DetailOnReturn = 0;
+        if (detail > 0 && detail <= LevelLoader.LastCampaignLevel) levels.ShowDetail(detail);
     }
 }
