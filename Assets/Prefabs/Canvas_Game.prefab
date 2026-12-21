@@ -427,8 +427,8 @@ MonoBehaviour:
         m_CallState: 2
       - m_Target: {fileID: 1735993577531634647}
         m_TargetAssemblyTypeName: TimeManager, Assembly-CSharp
-        m_MethodName: PausedChanger
-        m_Mode: 1
+        m_MethodName: SetPaused
+        m_Mode: 6
         m_Arguments:
           m_ObjectArgument: {fileID: 0}
           m_ObjectArgumentAssemblyTypeName: UnityEngine.Object, UnityEngine
@@ -846,8 +846,8 @@ MonoBehaviour:
         m_CallState: 2
       - m_Target: {fileID: 1735993577531634647}
         m_TargetAssemblyTypeName: TimeManager, Assembly-CSharp
-        m_MethodName: PausedChanger
-        m_Mode: 1
+        m_MethodName: SetPaused
+        m_Mode: 6
         m_Arguments:
           m_ObjectArgument: {fileID: 0}
           m_ObjectArgumentAssemblyTypeName: UnityEngine.Object, UnityEngine

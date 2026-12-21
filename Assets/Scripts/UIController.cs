@@ -1,5 +1,3 @@
-using System.Collections;
-using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.UI;
 
@@ -8,18 +6,19 @@ public class UIController : MonoBehaviour
     [SerializeField] private GameObject WinWindow;
     [SerializeField] private GameObject FailWindow;
     [SerializeField] private Text LevelUI;
-    private SceneController sceneController;
+
+    private void Awake() => ToyBoard.Install();
+
     private void Start()
     {
-        sceneController = FindObjectOfType<SceneController>();
-        LevelUI.text = $"LEVEL: { sceneController.GetCurrentScene() }";
-    }
-    public void ShowWinWindow()
-    {
-        WinWindow.SetActive(true);
-    }
-    public void ShowFailWindow()
-    {
-        FailWindow.SetActive(true);
+        LevelUI.text = $"LEVEL: {FindFirstObjectByType<SceneController>().GetCurrentScene()}";
+        if (!SceneController.HasNext)
+        {
+            var next = WinWindow.transform.Find("Continue");
+            next.gameObject.SetActive(false);
+            var menu = (RectTransform)WinWindow.transform.Find("MainMenu");
+            menu.anchoredPosition = new Vector2(0, menu.anchoredPosition.y);
+            WinWindow.transform.Find("Text").GetComponent<Text>().text = "FINISH";
+        }
     }
 }

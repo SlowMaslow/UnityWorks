@@ -1,9 +1,5 @@
-using System.Collections;
-using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.UI;
-using UnityEngine.SceneManagement;
-using System;
 
 public class LoadRecords : MonoBehaviour
 {
@@ -11,60 +7,22 @@ public class LoadRecords : MonoBehaviour
     [SerializeField] private string parameter;
     [SerializeField] private Text TimeText;
     [SerializeField] private Sprite[] images;
-    [SerializeField] private Image Bronze;
-    [SerializeField] private Image Silver;
-    [SerializeField] private Image Gold;
-    void Start()
-    {
-        LoadResults(level, parameter);
-        LoadMedals(level);
-    }
+    [SerializeField] private Image Bronze, Silver, Gold;
 
-    // Update is called once per frame
-    void Update()
+    private void Start()
     {
-        
+        string key = $"{level} {parameter}";
+        bool recorded = PlayerPrefs.HasKey(key);
+        int best = LevelLimits.Hundredths(PlayerPrefs.GetFloat(key));
+        TimeText.text = recorded ? $"{best / 100f:0.00} sec" : "-";
+        Bronze.sprite = Medal("bronze", 1);
+        Silver.sprite = Medal("silver", 2);
+        Gold.sprite = Medal("gold", 3);
+
+        Sprite Medal(string name, int index)
+        {
+            int target = LevelLimits.Hundredths(PlayerPrefs.GetFloat($"{level} {name}"));
+            return images[recorded && best <= target ? index : 0];
+        }
     }
-    private void LoadResults(string name,string parameter)
-    {
-        if (PlayerPrefs.HasKey($"{name} {parameter}"))
-        {
-            TimeText.text = $"{Math.Round(PlayerPrefs.GetFloat($"{name} {parameter}"), 2)} sec";
-        }
-        else
-        {
-            TimeText.text = "-";
-        }
-    }
-    private void LoadMedals(string name)
-    {
-        if (TimeText.text == "-")
-        {
-            Bronze.sprite = images[0];
-            Silver.sprite = images[0];
-            Gold.sprite = images[0];
-        }
-        else
-        {
-            if (PlayerPrefs.GetFloat($"{name} time") < PlayerPrefs.GetFloat($"{name} bronze"))
-            {
-                Bronze.sprite = images[1];
-                Silver.sprite = images[0];
-                Gold.sprite = images[0];
-                if (PlayerPrefs.GetFloat($"{name} time") < PlayerPrefs.GetFloat($"{name} silver"))
-                {
-                    Bronze.sprite = images[1];
-                    Silver.sprite = images[2];
-                    Gold.sprite = images[0];
-                    if (PlayerPrefs.GetFloat($"{name} time") < PlayerPrefs.GetFloat($"{name} gold"))
-                    {
-                        Bronze.sprite = images[1];
-                        Silver.sprite = images[2];
-                        Gold.sprite = images[3];
-                    }
-                }
-            }
-           
-        }
-    } 
 }

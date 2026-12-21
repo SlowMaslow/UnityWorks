@@ -2,20 +2,22 @@ using UnityEngine;
 
 public class WinCollider : MonoBehaviour
 {
-    private EndLevelScript endLevelScript;
-    private TimeManager timeManager;
-    private WinScript winScript;
+    private TimeManager timer;
+    private WinScript records;
+
     private void Start()
     {
-        endLevelScript = GetComponent<EndLevelScript>();
-        timeManager = FindObjectOfType<TimeManager>();
-        winScript = FindObjectOfType<WinScript>();
+        timer = FindFirstObjectByType<TimeManager>();
+        records = FindFirstObjectByType<WinScript>();
     }
+
     private void OnTriggerEnter(Collider other)
     {
-        timeManager.PausedChanger();
-        endLevelScript.EndLevel();
-        PlayerPrefs.SetInt("LastLevel", PlayerPrefs.GetInt("LastLevel") + 1);
-        winScript.SaveResults();
+        if (!other.attachedRigidbody || !other.attachedRigidbody.TryGetComponent<InputListener>(out _)) return;
+        if (!timer.TryWin()) return;
+        var board=FindFirstObjectByType<ToyBoard>();
+        if(board) board.Bank(timer.Centiseconds);
+        records.SaveResults(timer.Centiseconds);
+        GetComponent<EndLevelScript>().EndLevel();
     }
 }

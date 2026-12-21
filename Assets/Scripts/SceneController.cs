@@ -1,47 +1,29 @@
-using System.Collections;
-using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.SceneManagement;
 
 public class SceneController : MonoBehaviour
 {
-    public int GetCurrentScene() 
-    {
-        return SceneManager.GetActiveScene().buildIndex;
-    }
-    public void LoadNextScene()
-    {
-        if (SceneManager.sceneCountInBuildSettings > PlayerPrefs.GetInt("LastLevel"))
-        {
-            SceneManager.LoadScene(GetCurrentScene() + 1);
-        }
-    }
-    public void LoadMainMenu()
-    {
-        SceneManager.LoadScene(0);
-    }
-    public void LoadConcreteLevel(int lvlnum)
-    {
-        SceneManager.LoadScene(lvlnum);
-    }
+    public int GetCurrentScene() => SceneManager.GetActiveScene().buildIndex;
+    public static bool HasNext => SceneManager.GetActiveScene().buildIndex + 1 < SceneManager.sceneCountInBuildSettings;
+
+    public void LoadNextScene() => LoadConcreteLevel(HasNext ? GetCurrentScene() + 1 : 0);
+    public void LoadMainMenu() => LoadConcreteLevel(0);
     public void LoadCurrentScene()
     {
-        SceneManager.LoadScene(GetCurrentScene());
+        if (ToyBoard.Practice) ToyBoard.Load(ToyBoard.Seed);
+        else LoadConcreteLevel(GetCurrentScene());
     }
+
     public void LoadLastLevel()
     {
-        if (PlayerPrefs.GetInt("LastLevel") != 0 && SceneManager.sceneCountInBuildSettings > PlayerPrefs.GetInt("LastLevel"))
-        {
-            SceneManager.LoadScene(PlayerPrefs.GetInt("LastLevel"));
-        }
-        else
-        {
-            PlayerPrefs.SetInt("LastLevel", 1);
-            SceneManager.LoadScene(1);
-        }
+        int level = Mathf.Clamp(PlayerPrefs.GetInt("LastLevel", 1), 1, SceneManager.sceneCountInBuildSettings - 1);
+        LoadConcreteLevel(level);
     }
-    public void SaveLastLevel()
+
+    public void LoadConcreteLevel(int index)
     {
-        PlayerPrefs.SetInt("LastLevel", GetCurrentScene());
+        if (index < 0 || index >= SceneManager.sceneCountInBuildSettings) return;
+        Time.timeScale = 1f;
+        SceneManager.LoadScene(index);
     }
 }

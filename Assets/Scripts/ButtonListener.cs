@@ -13,7 +13,7 @@ public class ButtonListener : MonoBehaviour
     }
     private void OnCollisionEnter(Collision collision)
     {
-        if (!isActive)
+        if (!isActive && collision.rigidbody && collision.rigidbody.TryGetComponent<InputListener>(out _))
         {
             Wall.SetActive(false);
             anim.SetBool("isActive", true);

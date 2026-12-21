@@ -1,101 +1,90 @@
-
 using UnityEngine;
+using UnityEngine.EventSystems;
+using UnityEngine.UI;
 
+[RequireComponent(typeof(Rigidbody))]
 public class InputListener : MonoBehaviour
 {
-    Vector2 startPos;
-    Vector2 endPos;
-    private Rigidbody rb;
-    private TimeManager timeManager;
+    private Rigidbody body;
+    private TimeManager timer;
+    private Vector2 start;
+    private int? pointer;
+
     private void Start()
     {
-        rb = GetComponent<Rigidbody>();
-        Physics.gravity = new Vector3(0, -10, 0);
-        timeManager = FindObjectOfType<TimeManager>();
+        body = GetComponent<Rigidbody>();
+        timer = FindFirstObjectByType<TimeManager>();
+        Physics.gravity = Vector3.down * 10f;
+    }
+
+    private void OnApplicationFocus(bool focused)
+    {
+        if (!focused) pointer = null;
     }
 
     private void Update()
     {
-        if (!timeManager.Paused)
+        if (!timer.Running || Input.touchCount > 1)
         {
-            if (Input.touchCount == 1)
-            {
-                swipeListener();
-            }
-            buttonsListener();
+            pointer = null;
+            return;
+        }
+
+        if (Input.GetKeyDown(KeyCode.LeftArrow)) Move(Vector3.left);
+        else if (Input.GetKeyDown(KeyCode.RightArrow)) Move(Vector3.right);
+        else if (Input.GetKeyDown(KeyCode.UpArrow)) Move(Vector3.forward);
+        else if (Input.GetKeyDown(KeyCode.DownArrow)) Move(Vector3.back);
+
+        if (Input.touchCount == 1)
+        {
+            var touch = Input.GetTouch(0);
+            if (touch.phase == TouchPhase.Began) Begin(touch.fingerId, touch.position);
+            if (touch.phase == TouchPhase.Ended) End(touch.fingerId, touch.position);
+            if (touch.phase == TouchPhase.Canceled) pointer = null;
+        }
+        else
+        {
+            if (Input.GetMouseButtonDown(0)) Begin(-1, Input.mousePosition);
+            if (Input.GetMouseButtonUp(0)) End(-1, Input.mousePosition);
         }
     }
 
-    private void swipeListener()
+    private void Begin(int id, Vector2 position)
     {
-        Touch touch = Input.GetTouch(0);
-        if (touch.phase == TouchPhase.Began)
+        pointer = null;
+        var events = EventSystem.current;
+        if (events)
         {
-            startPos = touch.position;
+            var data = new PointerEventData(events) { position = position };
+            var hits = new System.Collections.Generic.List<RaycastResult>();
+            events.RaycastAll(data, hits);
+            foreach (var hit in hits)
+                if (hit.gameObject.GetComponentInParent<Selectable>()) return;
         }
-        if (touch.phase == TouchPhase.Ended)
-        {
-            endPos = touch.position;
-            Vector2 differentPos = startPos - endPos;
-            if (Mathf.Abs(differentPos.y) < 70)
-            {
-                if (differentPos.x > 100)
-                {
-                    //Debug.Log("Свайп влево");
-                    Physics.gravity = new Vector3(-10, 0, 0);
-                    rb.velocity = Vector3.zero;
-                }
-                if (differentPos.x < -100)
-                {
-                    //Debug.Log("Свайп вправо");
-                    Physics.gravity = new Vector3(10, 0, 0);
-                    rb.velocity = Vector3.zero;
-                }
-            }
-            if (Mathf.Abs(differentPos.x) < 700)
-            {
-                if (differentPos.y > 100)
-                {
-                    //Debug.Log("Свайп вниз");
-                    Physics.gravity = new Vector3(0, 0, -10);
-                    rb.velocity = Vector3.zero;
-                }
-                if (differentPos.y < -100)
-                {
-                    //Debug.Log("Свайп вверх");
-                    Physics.gravity = new Vector3(0, 0, 10);
-                    rb.velocity = Vector3.zero;
-                }
-            }
-        }
+        pointer = id;
+        start = position;
     }
 
-    private void buttonsListener()
+    private void End(int id, Vector2 position)
     {
+        if (pointer != id) return;
+        pointer = null;
+        Move(Swipe(position - start, Mathf.Min(Screen.width, Screen.height)));
+    }
 
-        if (Input.GetKeyDown(KeyCode.LeftArrow))
-        {
-            Debug.Log("Свайп влево");
-            Physics.gravity = new Vector3(-10, 0, 0);
-            rb.velocity = Vector3.zero;
-        }
-        if (Input.GetKeyDown(KeyCode.RightArrow))
-        {
-            //Debug.Log("Свайп вправо");
-            Physics.gravity = new Vector3(10, 0, 0);
-            rb.velocity = Vector3.zero;
-        }
-        if (Input.GetKeyDown(KeyCode.DownArrow))
-        {
-            //Debug.Log("Свайп вниз");
-            Physics.gravity = new Vector3(0, 0, -10);
-            rb.velocity = Vector3.zero;
-        }
-        if (Input.GetKeyDown(KeyCode.UpArrow))
-        {
-            //Debug.Log("Свайп вверх");
-            Physics.gravity = new Vector3(0, 0, 10);
-            rb.velocity = Vector3.zero;
-        }
+    public static Vector3 Swipe(Vector2 delta, float shortSide)
+    {
+        float x = Mathf.Abs(delta.x), y = Mathf.Abs(delta.y);
+        if (Mathf.Max(x, y) < Mathf.Max(12f, shortSide * .06f)) return Vector3.zero;
+        if (x >= y) return delta.x > 0 ? Vector3.right : Vector3.left;
+        return delta.y > 0 ? Vector3.forward : Vector3.back;
+    }
+
+    private void Move(Vector3 direction)
+    {
+        if (direction == Vector3.zero || Physics.gravity == direction * 10f) return;
+        Physics.gravity = direction * 10f;
+        body.linearVelocity = Vector3.zero;
+        if (!PlayerPrefs.HasKey("FirstRun")) PlayerPrefs.SetInt("FirstRun", 1);
     }
 }

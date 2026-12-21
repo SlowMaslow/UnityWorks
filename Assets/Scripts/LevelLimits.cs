@@ -1,36 +1,27 @@
-using System.Collections;
-using System.Collections.Generic;
 using UnityEngine;
-using UnityEngine.UI;
 using UnityEngine.SceneManagement;
+using UnityEngine.UI;
 
 public class LevelLimits : MonoBehaviour
 {
-    public float Gold;
-    public float Silver;
-    public float Bronze;
+    public float Gold, Silver, Bronze;
     [SerializeField] private EndLevelScript endLevelScript;
-    private TimeManager timeManager;
 
-    void Start()
-    {
-        GameObject.Find("bronzeTime").GetComponent<Text>().text = $"{Bronze.ToString()} sec";
-        GameObject.Find("silverTime").GetComponent<Text>().text = $"{Silver.ToString()} sec";
-        GameObject.Find("goldTime").GetComponent<Text>().text = $"{Gold.ToString()} sec";
-        PlayerPrefs.SetFloat($"{SceneManager.GetActiveScene().name} bronze", Bronze);
-        PlayerPrefs.SetFloat($"{SceneManager.GetActiveScene().name} silver", Silver);
-        PlayerPrefs.SetFloat($"{SceneManager.GetActiveScene().name} gold", Gold);
-        timeManager = FindObjectOfType<TimeManager>();
-    }
+    public static int Hundredths(float seconds) => Mathf.RoundToInt(seconds * 100f);
 
-    // Update is called once per frame
-    void Update()
+    private void Start()
     {
-        if (timeManager.currentTime > Bronze && !endLevelScript.Fail)
+        string level = SceneManager.GetActiveScene().name;
+        SetLimit("bronze", Bronze);
+        SetLimit("silver", Silver);
+        SetLimit("gold", Gold);
+
+        void SetLimit(string medal, float seconds)
         {
-            timeManager.PausedChanger();
-            endLevelScript.EndLevel();
-            endLevelScript.Fail = true;
+            GameObject.Find(medal + "Time").GetComponent<Text>().text = $"{seconds} sec";
+            PlayerPrefs.SetFloat($"{level} {medal}", seconds);
         }
     }
+
+    public void ShowFailure() => endLevelScript.EndLevel();
 }
